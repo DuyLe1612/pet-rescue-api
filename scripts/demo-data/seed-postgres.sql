@@ -791,7 +791,7 @@ SELECT pg_temp.did('case', d.n), 'ANALYZED', 1, 'openrouter/google/gemini-2.5-fl
            ELSE 'Bé khỏe, cần tìm nơi nhận nuôi hoặc triệt sản.'
        END,
        d.species, p.province_name,
-       CASE WHEN d.n % 6 = 0 THEN 'CONTACT_PHONE' END,
+       CASE WHEN d.n % 6 = 0 THEN 'DESCRIPTION' WHEN d.n % 10 = 3 THEN 'PHOTO,SPECIES' END,
        900 + (d.n * 37) % 1200,
        pg_temp.ago(d.n, 80 * pg_temp.scale()) + interval '2 minutes',
        pg_temp.ago(d.n, 80 * pg_temp.scale()), now()

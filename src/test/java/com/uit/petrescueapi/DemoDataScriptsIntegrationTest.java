@@ -139,6 +139,9 @@ class DemoDataScriptsIntegrationTest {
         assertThat(count("SELECT COUNT(*) FROM rescue_case_completions WHERE status = 'DISPUTED'")).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM banners WHERE is_active")).isEqualTo(3);
         assertThat(count("SELECT COUNT(*) FROM rescue_case_triage")).isPositive();
+        // only the codes the triage itself writes, so the rescue queue can label them
+        assertThat(count("SELECT COUNT(*) FROM rescue_case_triage WHERE missing_fields IS NOT NULL "
+                + "AND missing_fields !~ '^(PHOTO|DESCRIPTION|SPECIES|LOCATION)(,(PHOTO|DESCRIPTION|SPECIES|LOCATION))*$'")).isZero();
         assertThat(count("SELECT COUNT(*) FROM pet_traits t JOIN pets p ON p.pet_id = t.pet_id WHERE p.pet_code LIKE 'P-D%'")).isEqualTo(60);
     }
 
