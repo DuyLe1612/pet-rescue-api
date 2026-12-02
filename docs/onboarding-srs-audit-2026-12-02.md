@@ -36,7 +36,7 @@
   1. Sửa lỗi nộp đơn cho bé có cảnh báo (BE trả `422 MATCH_WARNING_NOT_ACKNOWLEDGED`).
   2. Hoàn thiện **chuỗi cứu hộ** trên app: nhận ca, cập nhật tiến độ, báo cứu xong, xác nhận/khiếu nại, "Ca của tôi".
   3. Thêm **lạc/tìm thấy**, **độ phù hợp khi nhận nuôi**, **hỏi thăm sau nhận nuôi**.
-- **Hạn**: đầu tháng 1/2027. Còn khoảng 4 tuần.
+- **Hạn**: đầu tháng 1/2027, còn khoảng 4 tuần. Nhóm Flutter **làm đủ mọi giai đoạn**; BE demo chạy trên Render, có trigger giữ máy thức.
 
 ---
 
@@ -386,7 +386,7 @@ F1–F10 đều có API đầy đủ (xem cột BE ở [§3](#3-use-case)). Ph�
 
 | Mức | Vấn đề | Gợi ý |
 |---|---|---|
-| Cao | Staging Render free **ngủ sau 15 phút**, lần gọi đầu mất 30–60 giây (app Flutter để timeout 60 s vì vậy) | Trước demo gọi "đánh thức" vài phút trước; hoặc cron ping |
+| Cao | Staging Render free **ngủ sau 15 phút**, lần gọi đầu mất 30–60 giây (app Flutter để timeout 60 s vì vậy) | **Đã chốt:** demo dùng Render, có trigger gọi trước để giữ máy thức. Người demo kiểm tra trigger đã chạy trước giờ bảo vệ |
 | Cao | AI **tắt mặc định** (`AI_POST_ANALYSIS_ENABLED=false`); nếu bật cần khoá API và hạn mức | Chốt model và khoá trước demo; dữ liệu demo đã có sẵn kết quả AI nên demo vẫn xem được khi tắt |
 | Vừa | Push notification: BE nhận token (`/users/me/push-token`) nhưng chưa có client nào đăng ký | Nếu muốn push trên app: thêm Firebase vào Flutter, kiểm tra phía gửi trong BE |
 | Vừa | Bảo mật đã nêu trong SRS cũ (thời hạn access token ở profile production, lộ email/SĐT ở `GET /users/{id}`) | Kiểm lại trước demo |
@@ -556,7 +556,7 @@ Tham khảo Web: `components/rescue-case/CaseMatchesPanel.tsx`, `components/pet/
 
 Tham khảo Web: `components/matching/AdopterProfileForm.tsx`, `components/followup/FollowupQuestions.tsx` (câu hỏi giống hệt email), `components/adoption/MyAdoptions.tsx`.
 
-#### Giai đoạn 4 — Hoàn thiện (25–30/12, ~4 ngày, cắt bớt nếu trễ)
+#### Giai đoạn 4 — Hoàn thiện (25–30/12, ~4 ngày)
 
 | Việc | Endpoint | Ghi chú |
 |---|---|---|
@@ -570,12 +570,15 @@ Tham khảo Web: `components/matching/AdopterProfileForm.tsx`, `components/follo
 
 - Không thêm tính năng; chỉ sửa lỗi.
 - Chạy hết kịch bản trong `scripts/demo-data/README.md` trên điện thoại thật, quay video dự phòng.
-- Build APK, ghi lại phiên bản và địa chỉ BE dùng khi demo.
+- Build APK trỏ về BE trên Render (`API_BASE_URL` mặc định), ghi lại phiên bản; trước giờ demo kiểm tra trigger giữ BE thức đã chạy.
 
-### 9.3 Nếu thiếu người hoặc trễ: thứ tự cắt
+### 9.3 Phạm vi: làm đủ, không cắt
 
-1. Cắt trước: push, banner, trang trung tâm, bạn bè.
-2. Giữ bằng mọi giá: **sửa lỗi 422**, **chuỗi đi cứu**, **lạc/tìm thấy**, **độ phù hợp**. Đây là phần làm nên khác biệt của đề tài.
+**Đã chốt (02/12):** nhóm Flutter **hoàn thiện toàn bộ Giai đoạn 0–4**, không dừng giữa chừng.
+
+- Nếu một giai đoạn trễ, **không bỏ việc** mà dồn sang giai đoạn sau và rút ngắn thời gian đóng băng; báo sớm để chia lại người.
+- Thứ tự làm vẫn giữ như trên, vì phần đầu là phần làm nên khác biệt của đề tài: **sửa lỗi 422 → chuỗi đi cứu → lạc/tìm thấy → độ phù hợp và hỏi thăm → phần hoàn thiện**.
+- Push notification (Giai đoạn 4) vẫn chờ chốt ở [§12](#12-câu-hỏi-còn-mở); các việc khác của Giai đoạn 4 là bắt buộc.
 
 ### 9.4 Mẹo kỹ thuật cho nhóm Flutter
 
@@ -666,8 +669,14 @@ Mật khẩu chung: `Demo@12345`. Kịch bản từng bước nằm trong `scrip
 
 ## 12. Câu hỏi còn mở
 
-1. **Ai làm Flutter và còn bao nhiêu người?** Lộ trình §9 tính cho 1–2 người; nếu 1 người, chỉ làm tới hết Giai đoạn 3.
-2. **App có cần push thật không?** Nếu có: cần dự án Firebase và kiểm tra phía gửi của BE; nếu không, thông báo trong app + WebSocket là đủ cho demo.
-3. **Demo chạy BE ở đâu?** Render free sẽ ngủ; nên có kế hoạch "đánh thức" hoặc chạy local khi bảo vệ.
-4. **Bật AI khi demo?** Cần khoá API và model đã chốt; nếu không bật, dữ liệu demo vẫn có sẵn kết quả AI để trình bày.
-5. **Merge Web `feat/fe-features` khi nào?** Nên merge trước khi nhóm Flutter bắt đầu Giai đoạn 1, để hai bên cùng tham khảo một bản.
+**Đã chốt (02/12):**
+
+- **Phạm vi Flutter:** hoàn thiện toàn bộ Giai đoạn 0–4 (xem [§9.3](#93-phạm-vi-làm-đủ-không-cắt)).
+- **BE khi demo:** chạy trên Render, có trigger gọi trước để giữ máy thức.
+
+**Còn mở:**
+
+1. **App có cần push thật không?** Nếu có: cần dự án Firebase và kiểm tra phía gửi của BE; nếu không, thông báo trong app + WebSocket là đủ cho demo.
+2. **Bật AI khi demo?** Cần khoá API và model đã chốt; nếu không bật, dữ liệu demo vẫn có sẵn kết quả AI để trình bày.
+3. **Merge Web `feat/fe-features` khi nào?** Nên merge trước khi nhóm Flutter bắt đầu Giai đoạn 1, để hai bên cùng tham khảo một bản.
+4. **Nhóm Flutter có mấy người?** Lộ trình §9 tính cho 1–2 người làm song song; ít hơn thì cần thêm giờ mỗi ngày để kịp đủ phạm vi.
