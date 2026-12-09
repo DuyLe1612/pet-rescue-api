@@ -294,6 +294,7 @@ docs/                              Architecture, guides, audits and proposals
 
 | Document | Content |
 |---|---|
+| [docs/onboarding-srs-audit-2026-12-02.md](docs/onboarding-srs-audit-2026-12-02.md) | **Start here (Vietnamese):** features, use cases, user workflows, BE/Web/Flutter audit and the Flutter plan |
 | [docs/architecture.md](docs/architecture.md) | Layers, CQRS, transaction boundaries, authentication, conventions |
 | [docs/guides/add-cqrs-query-endpoint.md](docs/guides/add-cqrs-query-endpoint.md) | Adding a query endpoint, step by step |
 | [scripts/demo-data/README.md](scripts/demo-data/README.md) | Demo accounts and scenarios, loading and removing demo data |
