@@ -78,6 +78,7 @@ public class MongoPostQueryAdapter implements PostQueryDataPort {
                 .tags(d.getTags())
                 .facets(facets(d))
                 .rescueCase(rescueCase(d))
+                .paymentNotice(d.showsPaymentNotice())
                 .createdAt(d.getCreatedAt())
                 .updatedAt(d.getUpdatedAt())
                 .build();
@@ -235,6 +236,7 @@ public class MongoPostQueryAdapter implements PostQueryDataPort {
                 .rescueCase(rescueCase(d))
                 .likeCount(d.getStats() == null ? 0 : d.getStats().getLikes())
                 .commentCount(d.getStats() == null ? 0 : d.getStats().getComments())
+                .paymentNotice(d.showsPaymentNotice())
                 .createdAt(d.getCreatedAt())
                 .imageUrls(imageUrls(d))
                 .previewComments(d.getPreviewComments().stream()

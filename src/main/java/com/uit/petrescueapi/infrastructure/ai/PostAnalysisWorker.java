@@ -31,6 +31,8 @@ public class PostAnalysisWorker {
 
     private final PostAnalysisCommandPort analysis;
     private final PostAnalysisStorePort store;
+    /** Re-scores scam risk with the AI's signals once the reading is done; absent in slim test contexts. */
+    private final java.util.Optional<com.uit.petrescueapi.application.port.command.ScamRiskCommandPort> scamRisk;
 
     @Async
     @TransactionalEventListener(fallbackExecution = true)
@@ -54,5 +56,12 @@ public class PostAnalysisWorker {
         } catch (RuntimeException e) {
             log.warn("Post analysis for {} failed: {}", postId, e.getMessage(), e);
         }
+        scamRisk.ifPresent(risk -> {
+            try {
+                risk.assess(postId);
+            } catch (RuntimeException e) {
+                log.warn("Scam assessment of post {} failed: {}", postId, e.getMessage(), e);
+            }
+        });
     }
 }

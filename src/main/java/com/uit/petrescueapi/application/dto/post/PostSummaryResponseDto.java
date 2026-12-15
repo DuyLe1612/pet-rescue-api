@@ -44,6 +44,9 @@ public class PostSummaryResponseDto {
     private Boolean likedByMe;
 
     private LocalDateTime createdAt;
+
+    /** Show "PawHome does not collect adoption fees..." on this post: it asks readers for money. */
+    private Boolean paymentNotice;
     private List<String> imageUrls;
 
     @Schema(description = "Newest root comments (max 2)")

@@ -17,12 +17,32 @@ class PostAnalysisWorkerTest {
 
     final PostAnalysisCommandPort analysis = mock(PostAnalysisCommandPort.class);
     final PostAnalysisStorePort store = mock(PostAnalysisStorePort.class);
-    final PostAnalysisWorker worker = new PostAnalysisWorker(analysis, store);
+    final com.uit.petrescueapi.application.port.command.ScamRiskCommandPort scamRisk =
+            mock(com.uit.petrescueapi.application.port.command.ScamRiskCommandPort.class);
+    final PostAnalysisWorker worker = new PostAnalysisWorker(analysis, store, java.util.Optional.of(scamRisk));
 
     @Test
     void submittedPostIsAnalysed() {
         UUID id = UUID.randomUUID();
         worker.onPostSubmitted(new PostContentSubmittedEvent(id));
+        verify(analysis).analyze(id);
+    }
+
+    @Test
+    void scamRiskIsScoredAgainAfterTheAiReadingEvenIfItFailed() {
+        UUID id = UUID.randomUUID();
+        doThrow(new RuntimeException("model down")).when(analysis).analyze(id);
+        worker.onPostSubmitted(new PostContentSubmittedEvent(id));
+
+        var order = inOrder(analysis, scamRisk);
+        order.verify(analysis).analyze(id);
+        order.verify(scamRisk).assess(id);
+    }
+
+    @Test
+    void worksWithoutTheScamCheck() {
+        UUID id = UUID.randomUUID();
+        new PostAnalysisWorker(analysis, store, java.util.Optional.empty()).onPostSubmitted(new PostContentSubmittedEvent(id));
         verify(analysis).analyze(id);
     }
 
