@@ -80,6 +80,35 @@ class ScamRiskScorerTest {
     }
 
     @Test
+    void aRuleSignalTheAiDidNotConfirmIsWeakened() {
+        // a post warning about the "phí ship" scam: the rule fires, the AI read it and saw no scam
+        var r = ScamRiskScorer.score(List.of(rule(UPFRONT_FEE), account(NO_TRACK_RECORD)), false, true);
+        // 1 - (1 - 0.25)(1 - 0.1) = 0.325
+        assertThat(r.score()).isCloseTo(0.325, within(1e-9));
+        assertThat(r.level()).isEqualTo(ScamRiskLevel.LOW);
+        assertThat(r.signals()).filteredOn(s -> s.type() == UPFRONT_FEE).singleElement()
+                .satisfies(s -> assertThat(s.weight()).isEqualTo(0.25));
+    }
+
+    @Test
+    void aRuleSignalTheAiConfirmedKeepsItsWeight() {
+        var r = ScamRiskScorer.score(List.of(rule(UPFRONT_FEE), ai(UPFRONT_FEE)), false, true);
+        assertThat(r.score()).isCloseTo(0.5, within(1e-9));
+    }
+
+    @Test
+    void bankAccountsAreNotTheAisToConfirm() {
+        var r = ScamRiskScorer.score(List.of(rule(BANK_ACCOUNT)), false, true);
+        assertThat(r.score()).isCloseTo(0.3, within(1e-9));
+    }
+
+    @Test
+    void withoutTheAiNothingIsWeakened() {
+        var r = ScamRiskScorer.score(List.of(rule(UPFRONT_FEE)), false, false);
+        assertThat(r.score()).isCloseTo(0.5, within(1e-9));
+    }
+
+    @Test
     void scoreNeverPassesOne() {
         var all = List.of(rule(UPFRONT_FEE), rule(PET_PRICE), rule(DONATION_TO_PERSONAL), rule(BANK_ACCOUNT),
                 rule(OFF_PLATFORM_PAYMENT), ai(URGENT_MONEY_PRESSURE), ai(TOO_GOOD_TO_BE_TRUE),

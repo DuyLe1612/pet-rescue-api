@@ -55,7 +55,7 @@ public class MongoScamRiskStore implements ScamRiskStorePort {
                 d.getAuthor() == null ? null : d.getAuthor().getUserId(),
                 d.getContent(),
                 d.getMedia().stream().map(PostDocument.MediaDocument::getMediaId).filter(java.util.Objects::nonNull).toList(),
-                suggested == null ? List.of() : suggested.scamSignals(),
+                suggested == null ? null : suggested.scamSignals(),
                 risk == null ? null : review(risk.getReview()),
                 risk == null ? null : risk.getContentHash()));
     }

@@ -92,6 +92,9 @@ public class PostAnalysisValidator {
      * (compared without diacritics or punctuation, since models often restore accents).
      */
     private static List<ScamSignal> scamSignals(List<ScamSignal> signals, String postText, List<String> errors) {
+        if (signals == null) {
+            return null; // the model was not asked
+        }
         String post = postText == null ? null : CanonicalText.key(postText);
         Map<ScamSignalType, ScamSignal> kept = new LinkedHashMap<>();
         for (ScamSignal signal : signals) {

@@ -38,7 +38,8 @@ public interface ScamRiskStorePort {
     ScamRiskMetricsDto metrics();
 
     /**
-     * @param aiSignals   scam signals from the latest AI reading, if any
+     * @param aiSignals   scam signals from the latest AI reading; empty if it saw none, null if the AI has not
+     *                    read the post for scam signs
      * @param review      the admin decision, if any
      * @param contentHash the hash the risk was last computed for: a decision only holds for that content
      */

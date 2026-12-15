@@ -30,6 +30,11 @@ public final class ScamRiskScorer {
     /** Weight of each kind of signal. AI signals of any kind weigh {@link #AI_WEIGHT}. */
     public static final Map<ScamSignalType, Double> WEIGHTS;
     public static final double AI_WEIGHT = 0.45;
+    /**
+     * Factor for a rule signal the AI read the post and did not confirm: rules cannot tell a scam from a
+     * post warning about one ("đừng chuyển phí ship 300k cho ai"), the AI can. Tuned on the dev split.
+     */
+    public static final double AI_DISAGREEMENT_FACTOR = 0.5;
     /** Factor for posts by members of an approved centre: they raise money legitimately. */
     public static final double TRUSTED_ORGANIZATION_FACTOR = 0.5;
 
@@ -67,6 +72,25 @@ public final class ScamRiskScorer {
      * @param trustedCentre  the author is a member of an approved centre
      */
     public static Result score(List<ScamSignal> signals, boolean trustedCentre) {
+        return score(signals, trustedCentre, false);
+    }
+
+    /**
+     * @param aiAssessed the AI read this version of the post for scam signs; a rule signal of a kind the
+     *                   AI may report but did not is weakened by {@link #AI_DISAGREEMENT_FACTOR}
+     */
+    public static Result score(List<ScamSignal> signals, boolean trustedCentre, boolean aiAssessed) {
+        if (aiAssessed) {
+            java.util.Set<ScamSignalType> confirmed = signals.stream()
+                    .filter(s -> s.source() == ScamSignal.Source.AI).map(ScamSignal::type)
+                    .collect(java.util.stream.Collectors.toSet());
+            signals = signals.stream()
+                    .map(s -> s.source() == ScamSignal.Source.RULE && ScamSignalType.AI_REPORTABLE.contains(s.type())
+                            && !confirmed.contains(s.type())
+                            ? new ScamSignal(s.type(), s.source(), Math.round(s.weight() * AI_DISAGREEMENT_FACTOR * 1000) / 1000.0, s.evidence())
+                            : s)
+                    .toList();
+        }
         Map<ScamSignalType, ScamSignal> strongest = new LinkedHashMap<>();
         for (ScamSignal s : signals) {
             strongest.merge(s.type(), s, (a, b) -> b.weight() > a.weight() ? b : a);

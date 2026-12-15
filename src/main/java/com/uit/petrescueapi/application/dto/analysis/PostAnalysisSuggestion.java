@@ -13,8 +13,9 @@ import java.util.List;
  *
  * @param species canonical (English) pet species name from the taxonomy, e.g. "Dog"
  * @param urgency only meaningful when {@code needsRescue}
- * @param scamSignals why the AI thinks the post may be a scam (prompt v3+); never shown to the author,
- *                    who could learn to word around it. Admins see them through the risk review.
+ * @param scamSignals why the AI thinks the post may be a scam; never shown to the author, who could learn to
+ *                    word around it. Empty: the AI read the post and saw none. Null: it was not asked
+ *                    (prompt v2 and earlier).
  */
 public record PostAnalysisSuggestion(
         PostCategory category,
@@ -33,7 +34,7 @@ public record PostAnalysisSuggestion(
 
     public PostAnalysisSuggestion {
         tags = tags == null ? List.of() : List.copyOf(tags);
-        scamSignals = scamSignals == null ? List.of() : List.copyOf(scamSignals);
+        scamSignals = scamSignals == null ? null : List.copyOf(scamSignals);
     }
 
     /** A suggestion without scam signals (prompt v2 and earlier). */
@@ -42,6 +43,6 @@ public record PostAnalysisSuggestion(
                                   List<String> tags, Double categoryConfidence, Double speciesConfidence,
                                   Double locationConfidence) {
         this(category, species, locationText, district, province, needsRescue, rescueSummary, urgency, tags,
-                categoryConfidence, speciesConfidence, locationConfidence, List.of());
+                categoryConfidence, speciesConfidence, locationConfidence, null);
     }
 }

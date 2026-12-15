@@ -72,7 +72,11 @@ public class ScamRiskUseCase implements ScamRiskCommandPort {
             return;
         }
         List<ScamSignal> signals = new ArrayList<>(rules.detect(subject.content()));
-        signals.addAll(stillInText(subject.aiSignals(), subject.content()));
+        // null: the AI has not read this post for scam signs (disabled, pending, or an older prompt)
+        boolean aiAssessed = subject.aiSignals() != null;
+        if (aiAssessed) {
+            signals.addAll(stillInText(subject.aiSignals(), subject.content()));
+        }
         signals.addAll(imageSignals(subject));
 
         AuthorFacts author = null;
@@ -80,7 +84,7 @@ public class ScamRiskUseCase implements ScamRiskCommandPort {
             author = authors.facts(subject.authorId());
             signals.addAll(accountSignals(author));
         }
-        ScamRiskScorer.Result result = ScamRiskScorer.score(signals, author != null && author.trustedCentreMember());
+        ScamRiskScorer.Result result = ScamRiskScorer.score(signals, author != null && author.trustedCentreMember(), aiAssessed);
 
         String hash = contentHash(subject);
         Review review = subject.review() != null && hash.equals(subject.contentHash()) ? subject.review() : null;

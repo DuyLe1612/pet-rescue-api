@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -44,13 +45,15 @@ public class ScamRuleDetector {
             "momo", "zalopay", "zalo pay", "viettelpay", "viettel pay", "viettel money", "shopeepay"));
 
     static final Pattern PAYMENT = words(String.join("|",
-            "chuyen khoan", "ck", "stk", "chuyen tien", "gui tien", "nap tien", "thanh toan", "banking",
-            "dong tien", "tra tien", "bank", "momo"));
+            "chuyen khoan", "ck", "stk", "so tk", "so tai khoan", "chuyen tien", "gui tien", "nap tien", "thanh toan",
+            "banking", "dong tien", "tra tien", "bank", "momo"));
 
     static final Pattern FEE = words(String.join("|",
             "dat coc", "tien coc", "coc", "phi ship", "tien ship", "ship", "phi van chuyen", "tien van chuyen",
             "phi giao", "phi giu", "tien giu", "phi nhan nuoi", "phi ho so", "le phi", "phi chuyen", "phi xe",
-            "tien xe", "phi bao hiem", "phi dang ky"));
+            "tien xe", "phi bao hiem", "phi dang ky",
+            // paying before the pet is handed over, whatever the fee is called
+            "gui truoc", "chuyen truoc", "ck truoc", "dong truoc", "tra truoc", "thanh toan truoc"));
 
     // folded, "bán" is also "bạn"/"bàn" and "giá" is also the "gia" of "gia đình": only phrases
     static final Pattern SALE = words(String.join("|",
@@ -58,11 +61,18 @@ public class ScamRuleDetector {
             "gia(?!\\s*dinh)", "gia ban", "gia re", "bao nhieu tien", "nhuong", "nhuong lai"));
 
     static final Pattern ADOPTION = words(String.join("|",
-            "nhan nuoi", "tang", "cho lai", "tim nha", "tim chu", "can nha moi", "cho di", "nuoi giup"));
+            "nhan nuoi", "tang", "cho lai", "tim nha", "tim chu", "can nha moi", "cho di", "nuoi giup", "ruoc", "nhan be"));
+
+    /** A price near one of these is for a thing or a service, not for a pet. */
+    static final Pattern ITEM = words(String.join("|",
+            // not "tiêm", "bao" or "tạm": sellers write "đã tiêm", "bao khỏe", "nhà tạm" next to a pet's price
+            "chuong", "tui", "balo", "long van chuyen", "hat", "bao hat", "pate", "cat ve sinh", "ao", "vong co",
+            "do choi", "dich vu", "cat tia", "spa", "goi kham", "kham", "xet nghiem", "phong kham", "shop"));
 
     static final Pattern DONATION = words(String.join("|",
             "ung ho", "quyen gop", "donate", "giup chi phi", "vien phi", "tien vien phi", "chi phi dieu tri",
-            "chi phi chua", "tien thuoc", "phau thuat", "tu thien", "hao tam", "manh thuong quan"));
+            "chi phi chua", "tien thuoc", "phau thuat", "tu thien", "hao tam", "manh thuong quan",
+            "chua benh", "tien chua", "dong gop", "giup duoc", "phu em", "phu minh"));
 
     static final Pattern OFF_PLATFORM = words(String.join("|",
             "zalo", "ib", "inbox", "ibx", "nhan tin rieng", "nt rieng", "kb", "ket ban", "messenger", "mess",
@@ -89,19 +99,21 @@ public class ScamRuleDetector {
             signals.add(signal(ScamSignalType.BANK_ACCOUNT, t, account));
         }
 
-        int[] upfront = near(fee, money, NEAR);
-        if (upfront == null) upfront = near(fee, payment, NEAR);
-        if (upfront != null && !freeNearby(t, upfront)) {
+        Predicate<int[]> notFree = span -> !freeNearby(t, span);
+        int[] upfront = near(fee, money, NEAR, notFree);
+        if (upfront == null) upfront = near(fee, payment, NEAR, notFree);
+        if (upfront != null) {
             signals.add(signal(ScamSignalType.UPFRONT_FEE, t, upfront));
         }
 
-        // a sale word and an amount; or an adoption word and an amount that is not a fee
-        int[] price = near(spans(SALE, t.folded), money, 40);
+        // a sale word and an amount; or an adoption word and an amount that is not a fee. Not the price of
+        // a cage, a bag of food or a vet visit.
+        List<int[]> items = spans(ITEM, t.folded);
+        Predicate<int[]> forAPet = span -> near(List.of(span), items, 15) == null;
+        int[] price = near(spans(SALE, t.folded), money, 40, forAPet);
         if (price == null) {
-            int[] adoption = near(spans(ADOPTION, t.folded), money, NEAR);
-            if (adoption != null && near(List.of(adoption), fee, 20) == null && !freeNearby(t, adoption)) {
-                price = adoption;
-            }
+            price = near(spans(ADOPTION, t.folded), money, NEAR,
+                    span -> forAPet.test(span) && near(List.of(span), fee, 20) == null && !freeNearby(t, span));
         }
         if (price != null) {
             signals.add(signal(ScamSignalType.PET_PRICE, t, price));
@@ -151,11 +163,19 @@ public class ScamRuleDetector {
 
     /** The first pair (one from each list) at most {@code window} characters apart, as one span. */
     private static int[] near(List<int[]> a, List<int[]> b, int window) {
+        return near(a, b, window, span -> true);
+    }
+
+    /** The first such pair whose span passes {@code accept} (a fee next to "miễn phí" is skipped, not final). */
+    private static int[] near(List<int[]> a, List<int[]> b, int window, Predicate<int[]> accept) {
         for (int[] x : a) {
             for (int[] y : b) {
                 int gap = Math.max(x[0], y[0]) - Math.min(x[1], y[1]);
                 if (gap <= window && !(x[0] == y[0] && x[1] == y[1])) {
-                    return new int[]{Math.min(x[0], y[0]), Math.max(x[1], y[1])};
+                    int[] span = {Math.min(x[0], y[0]), Math.max(x[1], y[1])};
+                    if (accept.test(span)) {
+                        return span;
+                    }
                 }
             }
         }

@@ -4,7 +4,9 @@ import com.anthropic.models.messages.JsonOutputFormat;
 import com.anthropic.models.messages.MessageCreateParams;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.uit.petrescueapi.application.dto.analysis.PostAnalysisSuggestion;
 import com.uit.petrescueapi.application.port.out.PostAnalysisPort.Catalog;
 import com.uit.petrescueapi.domain.valueobject.PostCategory;
@@ -13,6 +15,7 @@ import com.uit.petrescueapi.domain.valueobject.RescuePriority;
 import com.uit.petrescueapi.domain.valueobject.ScamSignal;
 import com.uit.petrescueapi.domain.valueobject.ScamSignalType;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** What every model provider is asked and must answer: same prompt and schema, so runs are comparable (Goal 4). */
@@ -64,6 +67,11 @@ final class PostAnalysisContract {
             double locationConfidence,
             @JsonPropertyDescription("Signs that the post may be a scam; [] for an ordinary post. One entry per kind at most.")
             List<ScamSignalOutput> scamSignals) {
+
+        ModelOutput withScamSignals(List<ScamSignalOutput> signals) {
+            return new ModelOutput(category, species, locationText, district, province, needsRescue, rescueSummary,
+                    urgency, tags, categoryConfidence, speciesConfidence, locationConfidence, signals);
+        }
     }
 
     /**
@@ -134,11 +142,41 @@ final class PostAnalysisContract {
                 """.formatted(String.join(", ", catalog.speciesNames()), String.join(", ", catalog.tagCodes()));
     }
 
+    /**
+     * The model's answer. Scam signals are read on their own and leniently: some models send a single
+     * object, bare type names or unknown kinds there, and that must not cost the category and place.
+     */
     static ModelOutput parse(String json) {
         try {
-            return JSON.readValue(json, ModelOutput.class);
+            JsonNode tree = JSON.readTree(json);
+            JsonNode scam = tree instanceof ObjectNode object ? object.remove("scamSignals") : null;
+            return JSON.treeToValue(tree, ModelOutput.class).withScamSignals(lenientScamSignals(scam));
         } catch (java.io.IOException e) {
             throw new IllegalArgumentException(e.getMessage(), e);
+        }
+    }
+
+    /** null when the field is absent; entries without a known kind are skipped. */
+    private static List<ScamSignalOutput> lenientScamSignals(JsonNode node) {
+        if (node == null || node.isMissingNode() || node.isNull()) {
+            return null;
+        }
+        List<ScamSignalOutput> signals = new ArrayList<>();
+        for (JsonNode item : node.isArray() ? node : List.of(node)) {
+            ScamKind kind = scamKind(item.isObject() ? item.path("type").asText("") : item.asText(""));
+            if (kind != null) {
+                JsonNode evidence = item.path("evidence");
+                signals.add(new ScamSignalOutput(kind, evidence.isTextual() ? evidence.asText() : null));
+            }
+        }
+        return signals;
+    }
+
+    private static ScamKind scamKind(String name) {
+        try {
+            return ScamKind.valueOf(name.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
 
