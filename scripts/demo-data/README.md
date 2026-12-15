@@ -95,7 +95,8 @@ Trạm 1 ở Phường Bình Thạnh, TP.HCM. Thú của trạm: các bé chó s
 | 3.6 | Cấu hình và chỉ số AI | `/cau-hinh-ai`. API: `GET /admin/ai/post-analysis/metrics` | Đổi model đọc bài đăng, xem tỉ lệ người dùng xác nhận gợi ý |
 | 3.7 | Banner | `/quan-ly-banner` | 3 banner đang chạy cho trang chủ, nhận nuôi, cứu hộ |
 | 3.8 | Chỉ số matching và hỏi thăm | API: `GET /matching/metrics`, `GET /admin/followups/metrics` | Phân bố mức phù hợp, tỉ lệ trả lời hỏi thăm, kết quả sau nhận nuôi (1 thu hồi) |
-| 3.9 | Bài đăng, người dùng, vai trò, thẻ | `/quan-ly-bai-dang`, `/quan-ly-nguoi-dung`, `/quan-ly-vai-tro`, `/quan-ly-the` | 26 bài đăng cộng đồng, 47 tài khoản |
+| 3.9 | Bài đăng, người dùng, vai trò, thẻ | `/quan-ly-bai-dang`, `/quan-ly-nguoi-dung`, `/quan-ly-vai-tro`, `/quan-ly-the` | 31 bài đăng cộng đồng, 48 tài khoản |
+| 3.10 | Bài nghi lừa đảo | `/quan-ly-bai-dang?risk=1` (tab **Nghi lừa đảo**), chỉ số ở `/cau-hinh-ai`. API: `GET /admin/posts/risk`, `PATCH /admin/posts/{id}/risk` | Khoảng 30 giây sau khi API khởi động, hệ thống chấm 5 bài mẫu: bài cho chó Golden của `demo.newbie1` (tài khoản 2 ngày tuổi, chưa xác thực email, đòi chuyển trước phí ship, ảnh lấy lại của bé Gạo ở trạm) mức **cao**; bài bán mèo giá 3tr5 kéo sang Zalo mức **trung bình**; bài xin tiền mổ vào tài khoản cá nhân mức **cao**; bài cảnh báo lừa đảo của `user5` bị luật bắt nhầm, admin bấm **Gỡ cảnh báo**. Bài gây quỹ của Trạm Mái Ấm Sài Gòn (owner1) chỉ có lời nhắc chuyển tiền, không vào hàng chờ. **Xác nhận lừa đảo** gỡ bài và gửi thông báo cho tác giả |
 
 ### Tài khoản khác
 
@@ -104,6 +105,7 @@ Trạm 1 ở Phường Bình Thạnh, TP.HCM. Thú của trạm: các bé chó s
 | Chủ tổ chức | `demo.owner2` đến `demo.owner8` | Mỗi người một trung tâm. Trung tâm 5 là phòng khám thú y. Trung tâm 4 và 8 đang `PENDING` |
 | Nhân viên | `demo.staff1` đến `demo.staff8` | `staffN` làm ở trung tâm N. `staff5` là bác sĩ thú y (`VET`) |
 | Người dùng | `demo.user2` đến `demo.user30` | `user2` đến `user20` có hồ sơ người nhận nuôi, `user21` đến `user30` chưa có. `user6` là gia đình đang có việc đỏ ở kịch bản 2.3, `user12` là người cứu ca R-D0030 |
+| Người dùng | `demo.newbie1` | Tài khoản mới tạo, chưa xác thực email, tác giả bài lừa đảo mẫu ở kịch bản 3.10 |
 
 Email đầy đủ có dạng `demo.user2@petrescue.demo`.
 
@@ -113,7 +115,7 @@ Với `demo.scale = 1`, dữ liệu trải đều trong 6 tháng gần nhất đ
 
 | Loại | Số lượng |
 |---|---|
-| Tài khoản | 47, có họ tên và số điện thoại giống thật |
+| Tài khoản | 48, có họ tên và số điện thoại giống thật |
 | Tổ chức | 8 (6 `ACTIVE`, 2 `PENDING`), có tên, địa chỉ, mô tả và ảnh riêng |
 | Thú cưng | 62 (31 chó, 31 mèo), mỗi bé có tên, giống, mô tả và ảnh đúng loài. 60 bé có đặc điểm cho matching |
 | Hồ sơ y tế | 64 (40 lần tiêm phòng, 24 lần điều trị) |
@@ -124,7 +126,7 @@ Với `demo.scale = 1`, dữ liệu trải đều trong 6 tháng gần nhất đ
 | Hồ sơ người nhận nuôi | 20 |
 | Hỏi thăm sau nhận nuôi | 9 mốc, 3 việc cần xử lý (đỏ, vàng, đã xong), 1 lần thu hồi |
 | Banner | 3 |
-| Bài đăng cộng đồng (Mongo) | 26, trong đó 11 bài gắn với ca cứu hộ (9 ca còn cần giúp) và 2 bài của user1 có kết quả AI |
+| Bài đăng cộng đồng (Mongo) | 31, trong đó 11 bài gắn với ca cứu hộ (9 ca còn cần giúp), 2 bài của user1 có kết quả AI và 5 bài cho kịch bản lừa đảo 3.10 |
 | Cuộc trò chuyện (Mongo) | 3, đều của user1 |
 
 Muốn nhiều dữ liệu hơn để đo hiệu năng, đổi `demo.scale` ở đầu `seed-postgres.sql`. Mức 100 tạo 8.000 ca cứu hộ và 6.000 thú cưng (tên và ảnh lặp lại). Dữ liệu của các kịch bản ở trên không nhân theo `demo.scale`.

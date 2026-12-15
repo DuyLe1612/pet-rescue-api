@@ -907,6 +907,30 @@ VALUES
      jsonb_build_object('caseId', pg_temp.did('case', 8)), now() - interval '1 day')
 ON CONFLICT DO NOTHING;
 
+-- ── Scam check: a two-day-old account, email not verified, that re-uploads the photo of Gạo ──
+-- (pet-dog 6, a centre pet) for a fake adoption post in seed-mongo.js. Its URL differs only in
+-- quality, so the photo hash matches the centre's upload and the post gets IMAGE_REUSED.
+
+INSERT INTO users (user_id, user_code, username, email, password_hash, full_name, phone, gender, status, email_verified,
+                   province_code, province_name, ward_code, ward_name, created_at)
+SELECT pg_temp.did('newbie', 1), pg_temp.code('U-DN', 1), 'demo.newbie1', 'demo.newbie1@petrescue.demo',
+       '$2a$10$y.fXK2Rk.lGsNVd8axBbsOj/K9JQ7toKWtEeReT6vTMtXqR5Bq002', 'Thú Cưng Giá Rẻ',
+       pg_temp.phone(9001), NULL, 'ACTIVE', FALSE,
+       p.province_code, p.province_name, p.ward_code, p.ward_name, now() - interval '2 days'
+FROM demo_place p WHERE p.idx = 0
+ON CONFLICT DO NOTHING;
+
+INSERT INTO user_roles (user_id, role_id)
+SELECT pg_temp.did('newbie', 1), r.role_id FROM roles r WHERE r.code = 'USER'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO media_files (media_id, uploader_id, public_id, resource_type, format, status, folder, created_at)
+SELECT pg_temp.did('photo-reused', 1), pg_temp.did('newbie', 1),
+       'https://images.unsplash.com/photo-' || f.photo_id || '?w=1200&q=75&auto=format&fit=crop',
+       'image', 'jpg', 'PERMANENT', 'demo', now() - interval '1 day'
+FROM demo_photo f WHERE f.kind = 'pet-dog' AND f.idx = 6
+ON CONFLICT DO NOTHING;
+
 -- ── Banners on the public pages ──
 
 INSERT INTO banners (banner_id, title, subtitle, media_id, link_url, link_type, display_order, start_date, end_date,
