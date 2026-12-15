@@ -132,6 +132,21 @@ public class MongoPostQueryAdapter implements PostQueryDataPort {
                 .build();
     }
 
+    @Override
+    public List<PostSummaryResponseDto> findSummariesByIds(List<UUID> ids, UUID viewerId) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        Query q = query(where("_id").in(ids).and("deleted").is(false));
+        q.fields().exclude("analysis");
+        Map<UUID, PostSummaryResponseDto> byId = mongo.find(q, PostDocument.class).stream()
+                .map(this::toSummary)
+                .collect(Collectors.toMap(PostSummaryResponseDto::getPostId, s -> s));
+        List<PostSummaryResponseDto> items = ids.stream().map(byId::get).filter(java.util.Objects::nonNull).toList();
+        markLikedBy(viewerId, items);
+        return items;
+    }
+
     /** Only confirmed facets are filterable: an unconfirmed AI suggestion never decides what people see. */
     private static List<Criteria> facetCriteria(PostFeedFilter filter) {
         List<Criteria> criteria = new ArrayList<>();

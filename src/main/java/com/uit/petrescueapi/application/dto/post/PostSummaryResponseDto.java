@@ -47,6 +47,9 @@ public class PostSummaryResponseDto {
 
     /** Show "PawHome does not collect adoption fees..." on this post: it asks readers for money. */
     private Boolean paymentNotice;
+    @Schema(description = "Only in the \"for you\" feed: why this post is shown, at most two of NEEDS_HELP, "
+            + "LIKE_YOUR_LIKES, NEAR_YOU, POPULAR, NEW. Null elsewhere.")
+    private List<String> reasons;
     private List<String> imageUrls;
 
     @Schema(description = "Newest root comments (max 2)")
