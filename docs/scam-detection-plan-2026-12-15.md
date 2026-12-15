@@ -222,3 +222,68 @@ Chỉ làm khi §9 xong. Xếp bảng tin theo mức liên quan (độ mới, t�
 | AI tắt hoặc hết hạn mức khi demo | Lớp 1, 3, 4 chạy không cần AI; dữ liệu demo có sẵn kết quả |
 | Bộ dữ liệu vàng nhỏ, tự viết | Ghi rõ giới hạn trong báo cáo; giữ test tách biệt; mô tả cách gán nhãn |
 | Ngoài phạm vi đề cương | Báo giảng viên trước; trình bày như lớp an toàn đi kèm AI đọc bài đã có |
+
+## 12. Kết quả triển khai (cập nhật 15/12/2026)
+
+Đã làm hết §3–§8 và phần *nice to have* §10. Code BE nằm trên nhánh `feat/scam-detection`, Web trên `feat/scam-review`. Cả hai chưa push.
+
+### 12.1 Khác với kế hoạch
+
+| Kế hoạch | Thực tế | Lý do |
+|---|---|---|
+| Tính dHash ngay khi upload | Tính khi đánh giá bài (ảnh nào chưa có hash thì hash luôn), và job nền mỗi 2 phút hash dần ảnh cũ, ảnh mới trước | Không đụng luồng upload. Ảnh cũ cũng được so |
+| Cột mức rủi ro trong danh sách bài | Tab riêng **Nghi lừa đảo** ở `/quan-ly-bai-dang?risk=1`, cùng mục **Rủi ro lừa đảo** trong khung chi tiết bài | Hàng chờ cần sắp theo điểm và lọc "chờ xử lý / đã xử lý", việc mà danh sách bài không làm được |
+| Luật và AI cộng dồn | Thêm cơ chế **veto**: AI đã đọc bài mà không xác nhận tín hiệu của luật thì tín hiệu đó chỉ tính một nửa (`AI_DISAGREEMENT_FACTOR = 0.5`) | Dev cho thấy luật báo nhầm bài cảnh báo lừa đảo và bài gây quỹ minh bạch |
+| — | Thành viên trung tâm đã duyệt không bị tính tín hiệu "chưa có thành tích" | Test tích hợp cho thấy chủ trạm mới bị phạt oan |
+| — | `scamSignals` của model được đọc lỏng: phần tử sai dạng thì bỏ qua, không làm hỏng cả lần đọc bài | gpt-oss-120b trả sai dạng 12/45 lần đầu, làm mất luôn category và địa điểm |
+
+### 12.2 Kết quả đánh giá phát hiện lừa đảo
+
+Chi tiết ở `eval/scam/report.md`. Cách gán nhãn và nhật ký tinh chỉnh ở `eval/scam/README.md`. Bộ vàng có 180 bài: 52 lừa đảo, 90 bình thường, 38 bình thường nhưng khó. Dev và test chia đôi; chỉ tinh chỉnh trên dev.
+
+| Trên test | Precision | Recall | F1 | Báo nhầm (bài khó) |
+|---|---:|---:|---:|---:|
+| Luật + tài khoản (tắt AI) | 83.3% | 76.9% | 80.0% | 21.1% |
+| Hybrid, gemini-2.5-flash-lite | 83.9% | 100% | 91.2% | 26.3% |
+| Hybrid, gpt-oss-120b | 96.2% | 96.2% | 96.2% | 5.3% |
+| Hybrid, gpt-oss-120b, **bỏ veto** | 86.2% | 96.2% | 90.9% | 21.1% |
+
+- Có AI thì AI gánh recall. Luật là lưới an toàn khi AI tắt hoặc lỗi.
+- Veto là thứ giữ cho bài khó không bị gắn cờ oan. Trên dev, bỏ veto làm tỉ lệ báo nhầm bài khó tăng từ 15.8% lên 42.1%.
+- gpt-oss-120b đọc lừa đảo tốt hơn gemini: trên dev F1 88.5% so với 86.7%, báo nhầm bài khó 15.8% so với 42.1%. Đổi lại, gpt-oss chậm gần gấp đôi (3,3 giây so với 1,8 giây). Bằng chứng bịa bị validator loại: gemini 0 lần, gpt-oss 1 lần.
+- Ngưỡng vẫn giữ 0.40. Theo dev, gemini hợp ngưỡng 0.50 hơn, nhưng khi chỉ dùng luật thì cần 0.45 trở xuống, nên giữ một ngưỡng chung cho đến khi có dữ liệu thật.
+- Giới hạn: bộ vàng nhỏ, là dữ liệu tổng hợp, do chính người viết luật soạn. Nhóm cần duyệt lại nhãn. Khi chạy thật, số cần theo dõi là `reviewedPrecision`: tỉ lệ cờ được admin xác nhận.
+
+Lệnh chạy: `./gradlew scamEval` (miễn phí, chỉ luật). Thêm `-PscamModels=...` để chạy kèm model; câu trả lời được cache ở `eval/scam/llm-cache/`.
+
+### 12.3 Bảng tin "Dành cho bạn" (§10)
+
+- **API:** `GET /api/v1/posts/feed/for-you?page&size`, công khai. Xếp các bài trong 30 ngày gần nhất (tối đa 300 bài) bằng `FeedRanker`. Điểm liên quan là tổng có trọng số của: độ mới (0.30, nửa đời 72 giờ), tương tác (0.15), cùng tỉnh với người xem (0.20), giống chủ đề/loài của các bài người xem đã thích (0.25), ca đang cần giúp (0.10). Sau đó:
+  - nhân với **(1 − rủi ro lừa đảo)** nếu bài đang ở mức MEDIUM/HIGH và chưa được admin gỡ cảnh báo;
+  - xếp lại bằng MMR để tránh một tác giả hay một chủ đề chiếm hết top;
+  - mỗi bài kèm tối đa 2 lý do `reasons` (`NEEDS_HELP`, `LIKE_YOUR_LIKES`, `NEAR_YOU`, `POPULAR`, `NEW`).
+- **Web:** trang Cộng đồng có tab **Dành cho bạn** (mặc định) và **Mới nhất**. Lý do hiện ngay cạnh thời gian đăng.
+- **Đánh giá offline** (`./gradlew feedEval`, chi tiết ở `eval/feed/report.md`): mô phỏng 5 thế giới, mỗi thế giới 400 bài và 80 persona có sở thích ẩn. Ranker chỉ thấy những gì API thấy.
+
+| Chiến lược | NDCG@10 | Precision@10 | Bài lừa đảo trong top 10 | Chủ đề trong top 10 |
+|---|---:|---:|---:|---:|
+| Mới nhất | 0.240 | 30.3% | 6.0% | 4.6 |
+| Phổ biến nhất | 0.169 | 21.2% | 0.0% | 4.6 |
+| Ranker, không hạ hạng lừa đảo | 0.523 | 62.8% | 2.7% | 3.2 |
+| Ranker (production) | 0.532 | 64.0% | 0.5% | 3.2 |
+
+  - Hạ hạng theo rủi ro lừa đảo đưa tỉ lệ bài lừa đảo trong top 10 từ 2.7% xuống 0.5% mà không mất độ liên quan.
+  - Bỏ yếu tố "cùng tỉnh" làm NDCG giảm mạnh nhất (xuống 0.335).
+  - Giới hạn: thế giới mô phỏng và cách chấm độ liên quan do chính nhóm viết ranker soạn, nên các con số chỉ so sánh chiến lược dưới cùng giả định. Bước tiếp theo là đo click, thích và ẩn bài thật (interleaving hoặc A/B).
+
+### 12.4 Ghi chú cho nhóm Flutter
+
+Không cần sửa gì để app tiếp tục chạy. Các trường mới đều tùy chọn:
+
+- `paymentNotice` (boolean, có trong bài ở feed, danh sách và chi tiết): khi `true`, hiện khối nhắc màu vàng với câu chữ ở §6 (bản Web nằm trong `constants/post-risk.ts`). Không hiện điểm hay mức rủi ro cho người đọc.
+- `GET /posts/feed/for-you?page=0&size=20` trả `PageResponse`, mỗi bài có thêm `reasons`. Nếu muốn dùng, nhãn tiếng Việt Web đang dùng là: Ca đang cần giúp, Giống bài bạn đã thích, Gần bạn, Nhiều người quan tâm, Mới đăng.
+- Bài bị admin xác nhận lừa đảo sẽ bị xoá. Tác giả nhận thông báo loại `POST_REMOVED`, nên app cần một nhãn cho loại này nếu đang liệt kê các loại thông báo.
+
+### 12.5 Demo
+
+Kịch bản **3.10** trong `scripts/demo-data/README.md`: khoảng 30 giây sau khi API chạy, 5 bài mẫu được chấm điểm. Trong đó có bài của `demo.newbie1` dùng lại ảnh bé Gạo của trạm, để demo lớp ảnh dùng lại. Admin thử **Gỡ cảnh báo** và **Xác nhận lừa đảo** ở tab Nghi lừa đảo.
