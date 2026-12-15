@@ -67,12 +67,35 @@ class ClaudePostAnalysisAdapterTest {
     }
 
     @Test
+    void scamSignalsBecomeAiSignals() {
+        var out = new PostAnalysisContract.ModelOutput(PostCategory.ADOPTION, "", "", "", "", false, "",
+                PostAnalysisContract.Urgency.NONE, List.of(), 0.9, 0.0, 0.0,
+                List.of(new PostAnalysisContract.ScamSignalOutput(PostAnalysisContract.ScamKind.UPFRONT_FEE, " phí ship 300k "),
+                        new PostAnalysisContract.ScamSignalOutput(null, "x")));
+
+        var signals = PostAnalysisContract.toSuggestion(out).scamSignals();
+
+        assertThat(signals).singleElement().satisfies(s -> {
+            assertThat(s.type()).isEqualTo(com.uit.petrescueapi.domain.valueobject.ScamSignalType.UPFRONT_FEE);
+            assertThat(s.source()).isEqualTo(com.uit.petrescueapi.domain.valueobject.ScamSignal.Source.AI);
+            assertThat(s.evidence()).isEqualTo("phí ship 300k");
+        });
+    }
+
+    @Test
+    void schemaAsksForScamSignals() {
+        assertThat(PostAnalysisContract.OUTPUT_FORMAT.schema().toString()).contains("scamSignals", "UPFRONT_FEE");
+        assertThat(PostAnalysisContract.PROMPT_VERSION).isEqualTo(3);
+    }
+
+    @Test
     void emptyStringsMeanUnknown() {
         var out = new PostAnalysisContract.ModelOutput(PostCategory.GENERAL, "", "", "", "", false, "",
-                PostAnalysisContract.Urgency.NONE, List.of(), 0.6, 0.0, 0.0);
+                PostAnalysisContract.Urgency.NONE, List.of(), 0.6, 0.0, 0.0, null);
 
         PostAnalysisSuggestion s = PostAnalysisContract.toSuggestion(out);
 
+        assertThat(s.scamSignals()).isEmpty();
         assertThat(s.species()).isNull();
         assertThat(s.district()).isNull();
         assertThat(s.urgency()).isNull();

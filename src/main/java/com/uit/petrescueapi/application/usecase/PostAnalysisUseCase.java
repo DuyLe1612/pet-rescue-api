@@ -81,7 +81,7 @@ public class PostAnalysisUseCase implements PostAnalysisCommandPort {
             store.markFailed(postId, token, runId, result.failure());
             return;
         }
-        PostAnalysisValidator.Outcome outcome = validator.validate(result.suggestion(), values);
+        PostAnalysisValidator.Outcome outcome = validator.validate(result.suggestion(), values, claim.target().content());
         PostAnalysisPort.Result checked = new PostAnalysisPort.Result(result.model(), result.promptVersion(), result.rawOutput(),
                 outcome.suggestion(), null, result.latencyMs(), result.inputTokens(), result.outputTokens());
         UUID runId = store.saveRun(postId, checked, outcome.errors());

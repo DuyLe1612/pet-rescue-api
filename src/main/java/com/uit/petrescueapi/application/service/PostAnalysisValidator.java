@@ -2,12 +2,17 @@ package com.uit.petrescueapi.application.service;
 
 import com.uit.petrescueapi.application.dto.analysis.PostAnalysisSuggestion;
 import com.uit.petrescueapi.application.port.out.PostAnalysisPort.Catalog;
+import com.uit.petrescueapi.application.support.CanonicalText;
+import com.uit.petrescueapi.domain.valueobject.ScamSignal;
+import com.uit.petrescueapi.domain.valueobject.ScamSignalType;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -19,6 +24,7 @@ import java.util.Set;
 public class PostAnalysisValidator {
 
     static final int MAX_TAGS = 10;
+    static final int MAX_EVIDENCE = 200;
 
     private final VietnamPlaceResolver places;
 
@@ -35,6 +41,14 @@ public class PostAnalysisValidator {
     }
 
     public Outcome validate(PostAnalysisSuggestion s, Catalog catalog) {
+        return validate(s, catalog, null);
+    }
+
+    /**
+     * @param postText the analysed post; scam signals whose evidence is not in it are dropped as made up.
+     *                 {@code null} skips that check (callers that do not have the text).
+     */
+    public Outcome validate(PostAnalysisSuggestion s, Catalog catalog, String postText) {
         List<String> errors = new ArrayList<>();
         if (s == null || s.category() == null) {
             errors.add("category missing");
@@ -68,8 +82,37 @@ public class PostAnalysisValidator {
                 knownTags(s.tags(), catalog.tagCodes()),
                 clamp("category confidence", s.categoryConfidence(), errors),
                 species == null ? null : clamp("species confidence", speciesConfidence, errors),
-                located ? clamp("location confidence", s.locationConfidence(), errors) : null);
+                located ? clamp("location confidence", s.locationConfidence(), errors) : null,
+                scamSignals(s.scamSignals(), postText, errors));
         return new Outcome(clean, errors, false);
+    }
+
+    /**
+     * One signal per kind, only kinds the AI may report, and only with evidence found in the post
+     * (compared without diacritics or punctuation, since models often restore accents).
+     */
+    private static List<ScamSignal> scamSignals(List<ScamSignal> signals, String postText, List<String> errors) {
+        String post = postText == null ? null : CanonicalText.key(postText);
+        Map<ScamSignalType, ScamSignal> kept = new LinkedHashMap<>();
+        for (ScamSignal signal : signals) {
+            if (!ScamSignalType.AI_REPORTABLE.contains(signal.type())) {
+                errors.add("scam signal the AI may not report: " + signal.type());
+                continue;
+            }
+            String evidence = blankToNull(signal.evidence());
+            String key = CanonicalText.key(evidence);
+            if (key == null) {
+                errors.add("scam signal without evidence: " + signal.type());
+                continue;
+            }
+            if (post != null && (post.isEmpty() || !post.contains(key))) {
+                errors.add("scam evidence not in post: " + signal.type());
+                continue;
+            }
+            String quote = evidence.length() > MAX_EVIDENCE ? evidence.substring(0, MAX_EVIDENCE - 1) + "…" : evidence;
+            kept.putIfAbsent(signal.type(), new ScamSignal(signal.type(), signal.source(), signal.weight(), quote));
+        }
+        return List.copyOf(kept.values());
     }
 
     private static String canonicalSpecies(String value, List<String> names) {

@@ -92,4 +92,41 @@ class PostAnalysisValidatorTest {
         var out = validator.validate(suggestion(PostCategory.GENERAL, null, false, null, many.tagCodes(), 0.5), many);
         assertThat(out.suggestion().tags()).hasSize(10);
     }
+
+    private static com.uit.petrescueapi.domain.valueobject.ScamSignal ai(com.uit.petrescueapi.domain.valueobject.ScamSignalType type, String evidence) {
+        return new com.uit.petrescueapi.domain.valueobject.ScamSignal(type, com.uit.petrescueapi.domain.valueobject.ScamSignal.Source.AI, 0.45, evidence);
+    }
+
+    private PostAnalysisSuggestion withSignals(com.uit.petrescueapi.domain.valueobject.ScamSignal... signals) {
+        return new PostAnalysisSuggestion(PostCategory.ADOPTION, null, null, null, null, false, null, null, List.of(),
+                0.9, null, null, List.of(signals));
+    }
+
+    @Test
+    void scamEvidenceMustBeInThePost() {
+        String post = "Tang be corgi mien phi, chi can chuyen phi ship 300k la be ve. Ib zalo nha";
+        var out = validator.validate(withSignals(
+                ai(com.uit.petrescueapi.domain.valueobject.ScamSignalType.UPFRONT_FEE, "chỉ cần chuyển phí ship 300k"),   // accents restored: still found
+                ai(com.uit.petrescueapi.domain.valueobject.ScamSignalType.URGENT_MONEY_PRESSURE, "chuyển gấp kẻo bé chết")), // made up
+                catalog, post);
+
+        assertThat(out.suggestion().scamSignals()).extracting(com.uit.petrescueapi.domain.valueobject.ScamSignal::type)
+                .containsExactly(com.uit.petrescueapi.domain.valueobject.ScamSignalType.UPFRONT_FEE);
+        assertThat(out.errors()).containsExactly("scam evidence not in post: URGENT_MONEY_PRESSURE");
+        assertThat(out.fatal()).isFalse();
+    }
+
+    @Test
+    void scamSignalsTheAiMayNotReportOrWithoutEvidenceAreDropped() {
+        var out = validator.validate(withSignals(
+                ai(com.uit.petrescueapi.domain.valueobject.ScamSignalType.IMAGE_REUSED, "ảnh"),
+                ai(com.uit.petrescueapi.domain.valueobject.ScamSignalType.PET_PRICE, "  "),
+                ai(com.uit.petrescueapi.domain.valueobject.ScamSignalType.PET_PRICE, "giá 2tr"),
+                ai(com.uit.petrescueapi.domain.valueobject.ScamSignalType.PET_PRICE, "bé giá 2tr")),
+                catalog, "Bé giá 2tr nhé");
+
+        assertThat(out.suggestion().scamSignals()).singleElement()
+                .satisfies(s -> assertThat(s.evidence()).isEqualTo("giá 2tr"));
+        assertThat(out.errors()).hasSize(2);
+    }
 }

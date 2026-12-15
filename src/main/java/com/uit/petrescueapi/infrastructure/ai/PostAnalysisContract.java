@@ -8,7 +8,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.uit.petrescueapi.application.dto.analysis.PostAnalysisSuggestion;
 import com.uit.petrescueapi.application.port.out.PostAnalysisPort.Catalog;
 import com.uit.petrescueapi.domain.valueobject.PostCategory;
+import com.uit.petrescueapi.application.service.scam.ScamRiskScorer;
 import com.uit.petrescueapi.domain.valueobject.RescuePriority;
+import com.uit.petrescueapi.domain.valueobject.ScamSignal;
+import com.uit.petrescueapi.domain.valueobject.ScamSignalType;
 
 import java.util.List;
 
@@ -19,9 +22,19 @@ final class PostAnalysisContract {
     }
 
     /** Bump when the prompt or schema changes: metrics are grouped by it (Goal 4). */
-    static final int PROMPT_VERSION = 2;
+    static final int PROMPT_VERSION = 3;
 
     enum Urgency { NONE, NORMAL, HIGH, CRITICAL }
+
+    /** The scam signals the model may report (v3); the names match {@link ScamSignalType}. */
+    enum ScamKind { UPFRONT_FEE, PET_PRICE, DONATION_TO_PERSONAL, OFF_PLATFORM_PAYMENT, URGENT_MONEY_PRESSURE, TOO_GOOD_TO_BE_TRUE }
+
+    record ScamSignalOutput(
+            @JsonPropertyDescription("Which kind of scam sign this is.")
+            ScamKind type,
+            @JsonPropertyDescription("The exact words from the post that show it, copied verbatim (at most 25 words).")
+            String evidence) {
+    }
 
     /** JSON schema the model must follow. Unknown text values are "" (never invented). */
     record ModelOutput(
@@ -48,7 +61,9 @@ final class PostAnalysisContract {
             @JsonPropertyDescription("0..1 confidence in species; 0 when species is \"\".")
             double speciesConfidence,
             @JsonPropertyDescription("0..1 confidence in district/province; 0 when unknown.")
-            double locationConfidence) {
+            double locationConfidence,
+            @JsonPropertyDescription("Signs that the post may be a scam; [] for an ordinary post. One entry per kind at most.")
+            List<ScamSignalOutput> scamSignals) {
     }
 
     /**
@@ -93,6 +108,18 @@ final class PostAnalysisContract {
                 - FOUND: someone found an animal that may have an owner.
                 - GENERAL: anything else (stories, advice, questions, ads).
 
+                Scam signs (scamSignals). Scammers use pet posts to take money; report a sign only when the post shows it:
+                - UPFRONT_FEE: a deposit ("cọc"), shipping/transport fee ("phí ship", "tiền xe") or "keeping" fee must be paid
+                  before the pet is handed over, often with "free" adoption ("tặng miễn phí, chỉ cần chuyển phí ship 300k").
+                - PET_PRICE: the pet is sold or the "adoption" has a price ("pass lại 1tr5", "nhận nuôi 2tr").
+                - DONATION_TO_PERSONAL: money for vet bills or donations is asked into a personal account or e-wallet.
+                - OFF_PLATFORM_PAYMENT: readers are moved to Zalo, inbox or another app to pay or to get an account number.
+                - URGENT_MONEY_PRESSURE: pressure to pay right now ("chuyển gấp", "kẻo bé chết", "chỉ còn hôm nay").
+                - TOO_GOOD_TO_BE_TRUE: an offer too generous to be real (purebred puppy given free to anyone far away).
+                Not scams: a verified shelter's transparent fundraising with public statements, a story that mentions money
+                already spent, a post that says adoption is free with no fee. evidence must be copied word for word from
+                the post, in its original spelling; leave scamSignals empty when unsure.
+
                 Rules:
                 - Extract only what the post says. Use "" for anything not stated; never guess a location or species.
                 - Several places: report the one where the animal is now (or was lost/found), not where the author lives.
@@ -129,7 +156,20 @@ final class PostAnalysisContract {
                 o.tags() == null ? List.of() : o.tags(),
                 o.categoryConfidence(),
                 species == null ? null : o.speciesConfidence(),
-                blankToNull(o.district()) == null && blankToNull(o.province()) == null ? null : o.locationConfidence());
+                blankToNull(o.district()) == null && blankToNull(o.province()) == null ? null : o.locationConfidence(),
+                scamSignals(o.scamSignals()));
+    }
+
+    /** Raw AI signals; the validator later drops any whose evidence is not in the post. */
+    private static List<ScamSignal> scamSignals(List<ScamSignalOutput> output) {
+        if (output == null) {
+            return List.of();
+        }
+        return output.stream()
+                .filter(s -> s != null && s.type() != null)
+                .map(s -> new ScamSignal(ScamSignalType.valueOf(s.type().name()), ScamSignal.Source.AI,
+                        ScamRiskScorer.AI_WEIGHT, s.evidence() == null ? "" : s.evidence().trim()))
+                .toList();
     }
 
     private static String blankToNull(String value) {
