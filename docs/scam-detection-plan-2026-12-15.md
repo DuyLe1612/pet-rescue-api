@@ -223,9 +223,11 @@ Chỉ làm khi §9 xong. Xếp bảng tin theo mức liên quan (độ mới, t�
 | Bộ dữ liệu vàng nhỏ, tự viết | Ghi rõ giới hạn trong báo cáo; giữ test tách biệt; mô tả cách gán nhãn |
 | Ngoài phạm vi đề cương | Báo giảng viên trước; trình bày như lớp an toàn đi kèm AI đọc bài đã có |
 
-## 12. Kết quả triển khai (cập nhật 15/12/2026)
+## 12. Kết quả triển khai (cập nhật 16/12/2026)
 
 Đã làm hết §3–§8 và phần *nice to have* §10. Code BE nằm trên nhánh `feat/scam-detection`, Web trên `feat/scam-review`. Cả hai chưa push.
+
+**Tình trạng kiểm thử:** các test liên quan đều qua (13 bộ, 152 test). Chưa chạy hết full test suite và chưa kiểm tra trên trình duyệt.
 
 ### 12.1 Khác với kế hoạch
 
@@ -235,11 +237,11 @@ Chỉ làm khi §9 xong. Xếp bảng tin theo mức liên quan (độ mới, t�
 | Cột mức rủi ro trong danh sách bài | Tab riêng **Nghi lừa đảo** ở `/quan-ly-bai-dang?risk=1`, cùng mục **Rủi ro lừa đảo** trong khung chi tiết bài | Hàng chờ cần sắp theo điểm và lọc "chờ xử lý / đã xử lý", việc mà danh sách bài không làm được |
 | Luật và AI cộng dồn | Thêm cơ chế **veto**: AI đã đọc bài mà không xác nhận tín hiệu của luật thì tín hiệu đó chỉ tính một nửa (`AI_DISAGREEMENT_FACTOR = 0.5`) | Dev cho thấy luật báo nhầm bài cảnh báo lừa đảo và bài gây quỹ minh bạch |
 | — | Thành viên trung tâm đã duyệt không bị tính tín hiệu "chưa có thành tích" | Test tích hợp cho thấy chủ trạm mới bị phạt oan |
-| — | `scamSignals` của model được đọc lỏng: phần tử sai dạng thì bỏ qua, không làm hỏng cả lần đọc bài | gpt-oss-120b trả sai dạng 12/45 lần đầu, làm mất luôn category và địa điểm |
+| — | `scamSignals` của model được đọc lỏng: phần tử sai dạng thì bỏ qua, không làm hỏng cả lần đọc bài | gpt-oss-120b trả sai dạng ở 12/180 bài trong lần chạy đầu, làm mất luôn category và địa điểm |
 
 ### 12.2 Kết quả đánh giá phát hiện lừa đảo
 
-Chi tiết ở `eval/scam/report.md`. Cách gán nhãn và nhật ký tinh chỉnh ở `eval/scam/README.md`. Bộ vàng có 180 bài: 52 lừa đảo, 90 bình thường, 38 bình thường nhưng khó. Dev và test chia đôi; chỉ tinh chỉnh trên dev.
+Chi tiết ở `eval/scam/report.md`. Cách gán nhãn và nhật ký tinh chỉnh ở `eval/scam/README.md`. Bộ vàng có 180 bài: 52 lừa đảo, 90 bình thường, 38 bình thường nhưng khó. Dev và test chia đôi. Luật được sửa theo lỗi trên dev, nhưng trước đó đã lỡ nhìn bảng lỗi của test (bài `s004` có cùng kiểu lỗi), nên số trên test chỉ là ước lượng.
 
 | Trên test | Precision | Recall | F1 | Báo nhầm (bài khó) |
 |---|---:|---:|---:|---:|
@@ -251,6 +253,7 @@ Chi tiết ở `eval/scam/report.md`. Cách gán nhãn và nhật ký tinh chỉ
 - Có AI thì AI gánh recall. Luật là lưới an toàn khi AI tắt hoặc lỗi.
 - Veto là thứ giữ cho bài khó không bị gắn cờ oan. Trên dev, bỏ veto làm tỉ lệ báo nhầm bài khó tăng từ 15.8% lên 42.1%.
 - gpt-oss-120b đọc lừa đảo tốt hơn gemini: trên dev F1 88.5% so với 86.7%, báo nhầm bài khó 15.8% so với 42.1%. Đổi lại, gpt-oss chậm gần gấp đôi (3,3 giây so với 1,8 giây). Bằng chứng bịa bị validator loại: gemini 0 lần, gpt-oss 1 lần.
+- **gpt-oss-120b kém ổn định:** lần hỏi đầu hỏng 35/180 bài (19%), gồm 12 bài sai dạng `scamSignals` và 23 bài JSON vỡ hoặc bị cắt ngang. Hỏi lại một lần thì cả 35 bài đều trả lời được. Bảng trên tính theo câu trả lời cuối cùng. Gemini không hỏng bài nào. App đã có job nền hỏi lại bài lỗi, nên chọn gpt-oss vẫn chạy được, đổi lại khoảng 1/5 số bài có kết quả AI trễ hơn và tốn thêm một lượt gọi.
 - Ngưỡng vẫn giữ 0.40. Theo dev, gemini hợp ngưỡng 0.50 hơn, nhưng khi chỉ dùng luật thì cần 0.45 trở xuống, nên giữ một ngưỡng chung cho đến khi có dữ liệu thật.
 - Giới hạn: bộ vàng nhỏ, là dữ liệu tổng hợp, do chính người viết luật soạn. Nhóm cần duyệt lại nhãn. Khi chạy thật, số cần theo dõi là `reviewedPrecision`: tỉ lệ cờ được admin xác nhận.
 
