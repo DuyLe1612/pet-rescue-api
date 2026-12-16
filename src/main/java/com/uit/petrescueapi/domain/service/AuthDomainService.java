@@ -5,6 +5,8 @@ import com.uit.petrescueapi.domain.entity.PasswordResetToken;
 import com.uit.petrescueapi.domain.entity.RefreshToken;
 import com.uit.petrescueapi.domain.entity.Role;
 import com.uit.petrescueapi.domain.entity.User;
+import com.uit.petrescueapi.domain.exception.AccountBannedException;
+import com.uit.petrescueapi.domain.exception.AccountLockedException;
 import com.uit.petrescueapi.domain.exception.BusinessException;
 import com.uit.petrescueapi.domain.exception.ResourceAlreadyExistsException;
 import com.uit.petrescueapi.domain.exception.ResourceNotFoundException;
@@ -22,6 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.Set;
@@ -47,6 +50,9 @@ import java.util.UUID;
 @Slf4j
 @Transactional
 public class AuthDomainService {
+
+    /** How long a rotated token still works, for tabs or retries that send the same one at the same time. */
+    private static final Duration ROTATION_GRACE = Duration.ofSeconds(30);
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
@@ -166,22 +172,46 @@ public class AuthDomainService {
     }
 
     /**
-     * Rotate: validate old refresh token, revoke it, issue a new one.
+     * Rotate: validate old refresh token, retire it, issue a new one.
+     *
+     * <p>A token that was already exchanged and comes back later than {@link #ROTATION_GRACE} may be stolen, so
+     * it ends every session of the user; {@code noRollbackFor} keeps that although the request fails. A token
+     * revoked by logout or a password reset is only refused: the device just has not noticed yet.</p>
      */
+    @Transactional(noRollbackFor = UnauthorizedException.class)
     public RefreshToken rotateRefreshToken(String rawToken, long expiryDays) {
         RefreshToken existing = refreshTokenRepository.findByToken(rawToken)
                 .orElseThrow(() -> new UnauthorizedException("Invalid refresh token"));
 
-        if (!existing.isUsable()) {
-            // Possible token reuse attack — revoke all user tokens
-            refreshTokenRepository.revokeAllByUserId(existing.getUserId());
-            throw new UnauthorizedException("Refresh token expired or revoked. All sessions invalidated.");
+        if (existing.isExpired()) {
+            throw new UnauthorizedException("Refresh token expired. Please log in again.");
         }
+        if (existing.isRevoked() && existing.getRotatedAt() == null) {
+            throw new UnauthorizedException("Signed out. Please log in again.");
+        }
+        if (existing.isRevoked() && !existing.wasRotatedWithin(ROTATION_GRACE)) {
+            refreshTokenRepository.revokeAllByUserId(existing.getUserId());
+            log.warn("Retired refresh token used again for user {} - all sessions revoked", existing.getUserId());
+            throw new UnauthorizedException("Refresh token revoked. All sessions invalidated.");
+        }
+        requireMayStaySignedIn(existing.getUserId());
 
-        existing.revoke();
-        refreshTokenRepository.save(existing);
-
+        if (!existing.isRevoked()) {
+            existing.rotate();
+            refreshTokenRepository.save(existing);
+        }
         return createRefreshToken(existing.getUserId(), expiryDays);
+    }
+
+    /** The same account checks as login, so a ban also ends sessions that are already open. */
+    private void requireMayStaySignedIn(UUID userId) {
+        UserStatus status = findById(userId).getStatus();
+        if (status == UserStatus.BANNED) {
+            throw new AccountBannedException();
+        }
+        if (status == UserStatus.LOCKED) {
+            throw new AccountLockedException("Your account is temporarily locked. Please try again later.");
+        }
     }
 
     public void revokeAllTokens(UUID userId) {
@@ -261,6 +291,9 @@ public class AuthDomainService {
         user.resetPassword(hashedPassword);
         user.setUpdatedAt(LocalDateTime.now());
         
+        // Whoever was signed in with the old password has to sign in again.
+        refreshTokenRepository.revokeAllByUserId(userId);
+
         log.info("Password reset for user {}", user.getEmail());
         return userRepository.save(user);
     }

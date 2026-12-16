@@ -14,5 +14,6 @@ public interface RefreshTokenRepository {
 
     Optional<RefreshToken> findByToken(String token);
 
+    /** Ends every session of the user, including tokens rotated a moment ago. */
     void revokeAllByUserId(UUID userId);
 }
