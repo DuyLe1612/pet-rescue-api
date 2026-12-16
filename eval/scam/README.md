@@ -75,9 +75,11 @@ Everything below was changed by reading **dev** errors only.
    and centres raising money; words alone cannot separate them, so the model decides (step 4).
 4. The veto: when the model read the post and did not confirm a rule's signal, the rule counts half
    (`ScamRiskScorer.AI_DISAGREEMENT_FACTOR = 0.5`). Compare `hybrid` and `hybrid-noveto` in the report.
-5. `gpt-oss-120b` sometimes sent `scamSignals` as bare type names or a single object; the parser then failed the
-   whole reading, category included. The contract now reads that field leniently (entries without a known type are
-   skipped, entries without evidence are later dropped by the validator) and those posts were asked again.
+5. `gpt-oss-120b` failed 35 of 180 posts on the first ask. In 12 it sent `scamSignals` as bare type names or a single
+   object, which failed the whole reading, category included; the contract now reads that field leniently (entries
+   without a known type are skipped, entries without evidence are later dropped by the validator). The other 23 were
+   broken or cut-off JSON. All 35 posts were asked once more and answered, so "Answered" in the report counts final
+   answers, not first tries.
 
 **Caveat.** Before the first round of changes the error table of the first report (which lists test errors) was
 seen, and one test post (`s004`, "ck trước") shows the same gap as the dev errors that drove change 2. The change
@@ -97,6 +99,8 @@ estimate, not a guarantee.
   on test (15.8 % to 42.1 % on dev), and gemini's from 26.3 % to 36.8 %.
 - gpt-oss-120b is the better scam reader (dev F1 88.5 %, hard false alarms 15.8 %, against 86.7 % and 42.1 % for
   gemini) at about twice the latency and three and a half times the output tokens. Both models made up evidence at most once.
+- gpt-oss-120b is less reliable: 19 % of first answers were unusable (gemini: none). The app's
+  retry job asks again, so about one post in five gets its AI reading late and costs a second call.
 - Threshold: the dev sweep favours 0.50 for gemini but 0.45 or lower for rules only. The live threshold stays at
   0.40 so the system still flags with AI off; a level per configuration is possible later.
 
