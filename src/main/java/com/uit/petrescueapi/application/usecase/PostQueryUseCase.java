@@ -5,6 +5,13 @@ import com.uit.petrescueapi.application.dto.post.PostCursorResponseDto;
 import com.uit.petrescueapi.application.dto.post.PostFeedFilter;
 import com.uit.petrescueapi.application.dto.post.PostRescueCaseDto;
 import com.uit.petrescueapi.application.port.out.CloudStoragePort;
+import com.uit.petrescueapi.application.port.out.FeedCandidatePort;
+import com.uit.petrescueapi.application.port.out.ViewerProvincePort;
+import com.uit.petrescueapi.application.service.feed.FeedRanker;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import java.time.Duration;
+import java.util.stream.Collectors;
 import com.uit.petrescueapi.application.port.out.PostReferencePort;
 import com.uit.petrescueapi.application.port.out.PostReferencePort.RescueCaseCard;
 import com.uit.petrescueapi.application.dto.post.PostSummaryResponseDto;
@@ -41,6 +48,14 @@ public class PostQueryUseCase implements PostQueryPort {
     private final PostReferencePort references;
     private final CloudStoragePort cloudStorage;
     private final com.uit.petrescueapi.application.service.VietnamPlaceResolver places;
+    private final FeedCandidatePort feedCandidates;
+    private final ViewerProvincePort viewerProvince;
+
+    /** The "for you" feed ranks the newest {@value #FEED_POOL} posts of the last 30 days. */
+    private static final int FEED_POOL = 300;
+    private static final Duration FEED_WINDOW = Duration.ofDays(30);
+    private static final int LIKES_READ = 100;
+    private final FeedRanker ranker = new FeedRanker();
 
     /** Facets store the catalogue name; accept "sg", "TP HCM" or the code "79" for it. */
     private PostFeedFilter canonical(PostFeedFilter filter) {
@@ -82,6 +97,29 @@ public class PostQueryUseCase implements PostQueryPort {
         PostCursorResponseDto feed = queryDataPort.findFeedByCursor(cursor, cursorId, size, viewerId, canonical(filter));
         attachCaseCards(feed.getItems());
         return feed;
+    }
+
+    @Override
+    public Page<PostSummaryResponseDto> findForYou(UUID viewerId, int page, int size) {
+        int safeSize = Math.clamp(size, 1, 50);
+        int safePage = Math.clamp(page, 0, FEED_POOL / safeSize);
+        LocalDateTime now = LocalDateTime.now();
+        List<FeedRanker.Candidate> pool = feedCandidates.recent(now.minus(FEED_WINDOW), FEED_POOL);
+        FeedCandidatePort.LikedTopics liked = feedCandidates.likedTopics(viewerId, LIKES_READ);
+        String province = viewerProvince.province(viewerId)
+                .map(p -> Objects.requireNonNullElse(places.resolve(p, null, null).provinceName(), p))
+                .orElse(null);
+        FeedRanker.Viewer viewer = new FeedRanker.Viewer(province, liked.categories(), liked.species());
+
+        List<FeedRanker.Ranked> ranked = ranker.rank(pool, viewer, now, (safePage + 1) * safeSize);
+        List<FeedRanker.Ranked> slice = ranked.subList(Math.min(safePage * safeSize, ranked.size()), ranked.size());
+        Map<UUID, List<String>> reasons = slice.stream().collect(Collectors.toMap(r -> r.post().postId(),
+                r -> r.reasons().stream().map(Enum::name).toList()));
+        List<PostSummaryResponseDto> items = queryDataPort.findSummariesByIds(
+                slice.stream().map(r -> r.post().postId()).toList(), viewerId);
+        items.forEach(item -> item.setReasons(reasons.get(item.getPostId())));
+        attachCaseCards(items);
+        return new PageImpl<>(items, PageRequest.of(safePage, safeSize), pool.size());
     }
 
     /**

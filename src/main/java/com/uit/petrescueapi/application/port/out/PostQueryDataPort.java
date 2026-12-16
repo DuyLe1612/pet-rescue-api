@@ -36,4 +36,7 @@ public interface PostQueryDataPort {
     boolean existsByAuthorAndRescueCase(UUID authorId, UUID caseId, UUID exceptPostId);
 
     PostCursorResponseDto findFeedByCursor(LocalDateTime cursor, UUID cursorId, int size, UUID viewerId, PostFeedFilter filter);
+
+    /** Summaries of live posts in the order of {@code ids}; missing or deleted ones are left out. */
+    java.util.List<PostSummaryResponseDto> findSummariesByIds(java.util.List<UUID> ids, UUID viewerId);
 }

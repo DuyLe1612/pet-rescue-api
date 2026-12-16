@@ -47,5 +47,8 @@ public class PostResponseDto {
     private com.uit.petrescueapi.application.dto.analysis.PostFacets facets;
 
     private LocalDateTime createdAt;
+
+    /** Show "PawHome does not collect adoption fees..." on this post: it asks readers for money. */
+    private Boolean paymentNotice;
     private LocalDateTime updatedAt;
 }

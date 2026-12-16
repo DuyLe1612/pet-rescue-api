@@ -44,6 +44,8 @@ public class PostDocument {
     private FacetsDocument facets;
     /** AI analysis state + suggestion (never used for filtering until confirmed into {@link #facets}). */
     private AnalysisDocument analysis;
+    /** Scam risk (docs/scam-detection-plan-2026-12-15.md); null until assessed. */
+    private RiskDocument risk;
     private LocalDateTime createdAt;
     private UUID createdBy;
     private LocalDateTime updatedAt;
@@ -131,5 +133,41 @@ public class PostDocument {
         private String district;
         private String province;
         private Boolean needsRescue;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class RiskDocument {
+        /** {@link com.uit.petrescueapi.domain.valueobject.ScamRiskLevel} name. */
+        private String level;
+        private double score;
+        /** Readers see "PawHome does not collect fees" unless an admin cleared the post. */
+        private boolean paymentNotice;
+        @Builder.Default
+        private List<com.uit.petrescueapi.domain.valueobject.ScamSignal> signals = new ArrayList<>();
+        /** Text and photos the risk was computed for; a review holds only while they stay the same. */
+        private String contentHash;
+        private LocalDateTime assessedAt;
+        private ReviewDocument review;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ReviewDocument {
+        /** {@link com.uit.petrescueapi.domain.valueobject.ScamReviewStatus} name. */
+        private String status;
+        private UUID by;
+        private LocalDateTime at;
+        private String note;
+    }
+
+    /** The reader notice shows while the post asks for money and no admin cleared it. */
+    public boolean showsPaymentNotice() {
+        return risk != null && risk.isPaymentNotice()
+                && (risk.getReview() == null || !"CLEARED".equals(risk.getReview().getStatus()));
     }
 }

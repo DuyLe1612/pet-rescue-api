@@ -15,4 +15,7 @@ public interface PostQueryPort {
     PostResponseDto findById(UUID postId, UUID viewerId);
     Page<PostSummaryResponseDto> findAll(String search, PostFeedFilter filter, Pageable pageable);
     PostCursorResponseDto findFeedByCursor(LocalDateTime cursor, UUID cursorId, int size, UUID viewerId, PostFeedFilter filter);
+
+    /** Posts of the last 30 days ordered by relevance to the viewer (null for a guest); see FeedRanker. */
+    Page<PostSummaryResponseDto> findForYou(UUID viewerId, int page, int size);
 }

@@ -4,6 +4,8 @@ import com.uit.petrescueapi.application.dto.analysis.PostAnalysisSuggestion;
 import com.uit.petrescueapi.application.port.out.PostAnalysisPort.Catalog;
 import com.uit.petrescueapi.domain.valueobject.PostCategory;
 import com.uit.petrescueapi.domain.valueobject.RescuePriority;
+import com.uit.petrescueapi.domain.valueobject.ScamSignal;
+import com.uit.petrescueapi.domain.valueobject.ScamSignalType;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -67,12 +69,62 @@ class ClaudePostAnalysisAdapterTest {
     }
 
     @Test
+    void scamSignalsBecomeAiSignals() {
+        var out = new PostAnalysisContract.ModelOutput(PostCategory.ADOPTION, "", "", "", "", false, "",
+                PostAnalysisContract.Urgency.NONE, List.of(), 0.9, 0.0, 0.0,
+                List.of(new PostAnalysisContract.ScamSignalOutput(PostAnalysisContract.ScamKind.UPFRONT_FEE, " phí ship 300k "),
+                        new PostAnalysisContract.ScamSignalOutput(null, "x")));
+
+        var signals = PostAnalysisContract.toSuggestion(out).scamSignals();
+
+        assertThat(signals).singleElement().satisfies(s -> {
+            assertThat(s.type()).isEqualTo(com.uit.petrescueapi.domain.valueobject.ScamSignalType.UPFRONT_FEE);
+            assertThat(s.source()).isEqualTo(com.uit.petrescueapi.domain.valueobject.ScamSignal.Source.AI);
+            assertThat(s.evidence()).isEqualTo("phí ship 300k");
+        });
+    }
+
+    @Test
+    void malformedScamSignalsDoNotCostTheRestOfTheAnswer() {
+        String base = """
+                {"category":"ADOPTION","species":"Cat","locationText":"","district":"","province":"",
+                 "needsRescue":false,"rescueSummary":"","urgency":"NONE","tags":[],
+                 "categoryConfidence":0.9,"speciesConfidence":0.9,"locationConfidence":0,
+                 "scamSignals":%s}
+                """;
+
+        // bare type names (seen from gpt-oss): kept without evidence, so the validator drops them
+        var names = PostAnalysisContract.toSuggestion(PostAnalysisContract.parse(base.formatted("[\"PET_PRICE\", \"NOT_A_KIND\"]")));
+        // one object instead of a list
+        var single = PostAnalysisContract.toSuggestion(PostAnalysisContract.parse(
+                base.formatted("{\"type\":\"upfront_fee\",\"evidence\":\"chuyển trước 500k\"}")));
+        // something else entirely
+        var junk = PostAnalysisContract.toSuggestion(PostAnalysisContract.parse(base.formatted("42")));
+
+        assertThat(names.category()).isEqualTo(PostCategory.ADOPTION);
+        assertThat(names.scamSignals()).extracting(ScamSignal::type).containsExactly(ScamSignalType.PET_PRICE);
+        assertThat(names.scamSignals().get(0).evidence()).isEmpty();
+        assertThat(single.scamSignals()).singleElement()
+                .satisfies(s -> assertThat(s.evidence()).isEqualTo("chuyển trước 500k"))
+                .extracting(ScamSignal::type).isEqualTo(ScamSignalType.UPFRONT_FEE);
+        assertThat(junk.species()).isEqualTo("Cat");
+        assertThat(junk.scamSignals()).isEmpty();
+    }
+
+    @Test
+    void schemaAsksForScamSignals() {
+        assertThat(PostAnalysisContract.OUTPUT_FORMAT.schema().toString()).contains("scamSignals", "UPFRONT_FEE");
+        assertThat(PostAnalysisContract.PROMPT_VERSION).isEqualTo(3);
+    }
+
+    @Test
     void emptyStringsMeanUnknown() {
         var out = new PostAnalysisContract.ModelOutput(PostCategory.GENERAL, "", "", "", "", false, "",
-                PostAnalysisContract.Urgency.NONE, List.of(), 0.6, 0.0, 0.0);
+                PostAnalysisContract.Urgency.NONE, List.of(), 0.6, 0.0, 0.0, null);
 
         PostAnalysisSuggestion s = PostAnalysisContract.toSuggestion(out);
 
+        assertThat(s.scamSignals()).isEmpty();
         assertThat(s.species()).isNull();
         assertThat(s.district()).isNull();
         assertThat(s.urgency()).isNull();

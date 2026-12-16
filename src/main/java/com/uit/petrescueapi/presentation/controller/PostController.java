@@ -130,6 +130,21 @@ public class PostController {
         return ResponseEntity.ok(ApiResponse.ok(queryPort.findFeedByCursor(cursor, cursorId, pageSize, viewerId, filter)));
     }
 
+    @GetMapping("/feed/for-you")
+    @Operation(
+            summary = "Post feed ranked for the viewer",
+            description = "Public. Posts of the last 30 days ordered by relevance: recency, likes and comments, the viewer's "
+                    + "province, the topics and species of posts they liked, and open rescue cases. Posts flagged as possible "
+                    + "scams and not cleared by an admin are demoted by their risk; similar posts and one author's posts are "
+                    + "spread out. Each item has reasons (why it is shown). Page-based: page from 0, size 1-50."
+    )
+    public ResponseEntity<ApiResponse<PageResponse<PostSummaryResponseDto>>> getFeedForYou(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.ok(PageResponse.from(queryPort.findForYou(viewerId(authentication), page, size))));
+    }
+
     /** Public endpoints: a guest arrives as an anonymous token, not as null. */
     private static UUID viewerId(Authentication authentication) {
         return authentication == null

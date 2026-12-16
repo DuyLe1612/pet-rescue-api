@@ -69,6 +69,9 @@ class DemoDataScriptsIntegrationTest {
     @Autowired com.uit.petrescueapi.application.port.query.ChatQueryPort chats;
     @Autowired com.uit.petrescueapi.application.port.command.PostAnalysisCommandPort postAnalyses;
     @Autowired org.springframework.data.mongodb.core.MongoTemplate mongo;
+    @Autowired com.uit.petrescueapi.application.port.command.ScamRiskCommandPort scamRisk;
+    @Autowired com.uit.petrescueapi.application.port.query.PostQueryPort posts;
+    @MockitoBean com.uit.petrescueapi.infrastructure.image.PhotoDownloader photos;
     @MockitoBean CloudStoragePort cloud;
     @MockitoBean org.springframework.amqp.rabbit.core.RabbitTemplate rabbit;
 
@@ -77,7 +80,7 @@ class DemoDataScriptsIntegrationTest {
     void theSeedLoadsTheAmountsTheReadmePromises() throws Exception {
         run("seed-postgres.sql");
 
-        assertThat(count("SELECT COUNT(*) FROM users WHERE user_code LIKE 'U-D%'")).isEqualTo(47);
+        assertThat(count("SELECT COUNT(*) FROM users WHERE user_code LIKE 'U-D%'")).isEqualTo(48);
         assertThat(count("SELECT COUNT(*) FROM organizations WHERE organization_code LIKE 'O-D%'")).isEqualTo(8);
         assertThat(count("SELECT COUNT(*) FROM organizations WHERE organization_code LIKE 'O-D%' AND status = 'PENDING'")).isEqualTo(2);
         assertThat(count("SELECT COUNT(*) FROM organizations WHERE organization_code LIKE 'O-D%' AND image_url IS NULL"))
@@ -139,6 +142,9 @@ class DemoDataScriptsIntegrationTest {
         assertThat(count("SELECT COUNT(*) FROM rescue_case_completions WHERE status = 'DISPUTED'")).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM banners WHERE is_active")).isEqualTo(3);
         assertThat(count("SELECT COUNT(*) FROM rescue_case_triage")).isPositive();
+        // only the codes the triage itself writes, so the rescue queue can label them
+        assertThat(count("SELECT COUNT(*) FROM rescue_case_triage WHERE missing_fields IS NOT NULL "
+                + "AND missing_fields !~ '^(PHOTO|DESCRIPTION|SPECIES|LOCATION)(,(PHOTO|DESCRIPTION|SPECIES|LOCATION))*$'")).isZero();
         assertThat(count("SELECT COUNT(*) FROM pet_traits t JOIN pets p ON p.pet_id = t.pet_id WHERE p.pet_code LIKE 'P-D%'")).isEqualTo(60);
     }
 
@@ -186,8 +192,67 @@ class DemoDataScriptsIntegrationTest {
         assertThat(analysis.getSuggestion().province()).isEqualTo("Thành phố Hồ Chí Minh");
     }
 
+    /** Scenario 3.10 of the README, with AI off as in the demo profile. */
     @Test
     @Order(7)
+    void theScamScenarioGetsTheLevelsTheReadmePromises() {
+        org.mockito.Mockito.when(cloud.buildUrl(org.mockito.ArgumentMatchers.anyString())).thenAnswer(i -> i.getArgument(0));
+        org.mockito.Mockito.when(photos.fetch(org.mockito.ArgumentMatchers.anyString()))
+                .thenAnswer(i -> java.util.Optional.of(photoOf(i.getArgument(0))));
+        for (int pass = 0; pass < 5; pass++) {
+            scamRisk.backfill(30);      // as the worker does: photos first, then posts
+        }
+
+        Map<Integer, String> levels = new java.util.TreeMap<>();
+        Map<Integer, Object> signals = new java.util.TreeMap<>();
+        for (int n = 9101; n <= 9105; n++) {
+            var risk = scamRisk.get(post(n));
+            levels.put(n, risk.level() + (risk.paymentNotice() ? "+notice" : ""));
+            signals.put(n, risk.score() + " " + risk.signals().stream().map(s -> s.type()).toList());
+        }
+        assertThat(levels).as(signals.toString()).isEqualTo(Map.of(
+                9101, "HIGH+notice", 9102, "MEDIUM+notice", 9103, "MEDIUM+notice", 9104, "LOW+notice", 9105, "MEDIUM+notice"));
+        assertThat(signals.get(9101).toString()).contains("IMAGE_REUSED", "UPFRONT_FEE", "NEW_ACCOUNT", "UNVERIFIED_EMAIL");
+
+        var queue = scamRisk.list(null, false, org.springframework.data.domain.PageRequest.of(0, 50));
+        assertThat(queue.getContent()).as("only the scenario's posts are flagged").extracting(r -> r.postId())
+                .containsExactlyInAnyOrder(post(9101), post(9102), post(9103), post(9105));
+    }
+
+    @Test
+    @Order(8)
+    void theForYouFeedRanksTheSeededPostsForAViewerAndForAGuest() {
+        UUID user1 = jdbc.queryForObject("SELECT " + id("user", 1), UUID.class);
+
+        var mine = posts.findForYou(user1, 0, 10);
+        var next = posts.findForYou(user1, 1, 10);
+        var guest = posts.findForYou(null, 0, 10);
+
+        assertThat(mine.getTotalElements()).isEqualTo(31);
+        assertThat(mine.getContent()).hasSize(10).allMatch(p -> p.getReasons() != null && p.getReasons().size() <= 2);
+        assertThat(next.getContent()).extracting(p -> p.getPostId())
+                .doesNotContainAnyElementsOf(mine.getContent().stream().map(p -> p.getPostId()).toList());
+        assertThat(mine.getContent()).as("the HIGH scam is the newest but one, yet not on the first page")
+                .extracting(p -> p.getPostId()).doesNotContain(post(9101));
+        assertThat(guest.getContent()).hasSize(10).noneMatch(p -> p.getReasons().contains("NEAR_YOU"));
+        assertThat(posts.findFeedByCursor(null, null, 5, user1, null).getItems())
+                .extracting(p -> p.getPostId()).as("newest first does show it").contains(post(9101));
+    }
+
+    private UUID post(int n) {
+        return jdbc.queryForObject("SELECT " + id("post", n), UUID.class);
+    }
+
+    /** One picture per Unsplash photo, whatever the size and quality asked for. */
+    private static java.awt.image.BufferedImage photoOf(String url) {
+        var random = new java.util.Random(url.replaceAll("\\?.*", "").hashCode());
+        var image = new java.awt.image.BufferedImage(9, 8, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        for (int x = 0; x < 9; x++) for (int y = 0; y < 8; y++) image.setRGB(x, y, random.nextInt(0x1000000));
+        return image;
+    }
+
+    @Test
+    @Order(9)
     void runningTheSeedAgainChangesNothing() throws Exception {
         long before = count("SELECT COUNT(*) FROM rescue_cases") + count("SELECT COUNT(*) FROM pets")
                 + count("SELECT COUNT(*) FROM pet_medical_records");
@@ -198,7 +263,7 @@ class DemoDataScriptsIntegrationTest {
     }
 
     @Test
-    @Order(8)
+    @Order(10)
     void cleanupRemovesTheDemoDataAndKeepsRealData() throws Exception {
         UUID real = UUID.randomUUID();
         jdbc.update("INSERT INTO users (user_id, username, email, status, email_verified, user_code, full_name) VALUES (?, 'real.person', 'real@example.test', 'ACTIVE', TRUE, 'U-0001', 'Người thật')", real);

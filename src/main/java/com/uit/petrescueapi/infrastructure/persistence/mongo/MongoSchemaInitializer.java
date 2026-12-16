@@ -133,6 +133,9 @@ public class MongoSchemaInitializer implements ApplicationRunner {
         index(POSTS, "post_preview_author", Indexes.ascending("previewComments.author.userId"), new IndexOptions().sparse(true));
         index(POSTS, "post_author", Indexes.compoundIndex(Indexes.ascending("author.userId"), Indexes.descending("createdAt")));
         index(POSTS, "post_analysis_status", Indexes.ascending("analysis.status", "createdAt"));
+        index(POSTS, "post_risk_queue", Indexes.compoundIndex(
+                Indexes.ascending("risk.level", "risk.review.status"), Indexes.descending("risk.assessedAt")),
+                new IndexOptions().sparse(true));
         index(POSTS, "post_rescue_case", Indexes.ascending("rescueCase.caseId"), new IndexOptions().sparse(true));
         index(POSTS, "post_text", Indexes.text("content"), new IndexOptions().defaultLanguage("none"));
 

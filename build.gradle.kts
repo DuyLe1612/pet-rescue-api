@@ -91,7 +91,38 @@ dependencies {
 }
 
 tasks.withType<Test> {
-    useJUnitPlatform()
     // Tests do not go through main(), which pins UTC in production. Run them the way production runs.
     systemProperty("user.timezone", "UTC")
+}
+
+tasks.test {
+    useJUnitPlatform { excludeTags("eval") }
+}
+
+// Offline evaluation of scam detection (docs/scam-detection-plan-2026-12-15.md §8): writes eval/scam/report.md.
+// ./gradlew scamEval -PscamModels=claude-haiku-5-5,gemini-3.5-flash-lite   (API keys from the environment)
+tasks.register<Test>("scamEval") {
+    description = "Scores eval/scam/gold.jsonl with each configuration and writes eval/scam/report.md"
+    group = "verification"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform { includeTags("eval") }
+    filter { includeTestsMatching("*ScamEvaluation") }
+    workingDir = projectDir
+    systemProperty("scamModels", (project.findProperty("scamModels") ?: "").toString())
+    outputs.upToDateWhen { false }
+    testLogging { showStandardStreams = true }
+}
+
+// Offline evaluation of the "for you" feed on simulated personas: writes eval/feed/report.md.
+tasks.register<Test>("feedEval") {
+    description = "Ranks simulated feeds with each strategy and writes eval/feed/report.md"
+    group = "verification"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform { includeTags("eval") }
+    filter { includeTestsMatching("*FeedRankingEvaluation") }
+    workingDir = projectDir
+    outputs.upToDateWhen { false }
+    testLogging { showStandardStreams = true }
 }

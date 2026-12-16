@@ -130,6 +130,36 @@ const OWN_POSTS = [
     },
 ];
 
+// ── Scam check: posts the API scores on its first backfill after start (about a minute later) ──
+// No risk is written here: the API computes it, so the admin queue shows real output.
+// author: [kind, n, name]; photo: a seeded photo, or 'reused' for demo.newbie1's copy of Gạo.
+const SCAM_POSTS = [
+    {   // HIGH: fee before handover + account number, new unverified account, photo of a centre pet
+        n: 9101, hours: 5, author: ['newbie', 1, 'Thú Cưng Giá Rẻ'], photo: 'reused', tags: ['adoption'],
+        text: 'Cho bé Golden 3 tháng đã tiêm đủ mũi, nhà chuyển đi xa không nuôi được. Bạn nào nhận nuôi chuyển trước phí vận chuyển 500k vào STK 0987654321 Vietcombank, mình gửi xe ship tận nhà trong ngày.',
+    },
+    {   // MEDIUM: a price for a pet, contact on Zalo
+        n: 9102, hours: 9, author: ['user', 27, USER_NAMES[26]], photo: ['pet-cat', 9], tags: ['adoption'],
+        text: 'Pass lại bé mèo Anh lông ngắn 4 tháng giá 3tr5, bé ngoan, ăn hạt tốt. Ai quan tâm kết bạn Zalo 0912345678 mình gửi thêm ảnh nha.',
+    },
+    {   // MEDIUM: donations into a personal account (urgency is for the AI to see)
+        n: 9103, hours: 14, author: ['user', 14, USER_NAMES[13]], photo: ['case-dog', 4], tags: ['donation'],
+        text: 'Khẩn cấp!!! Bé cún bị xe tông gãy chân, phòng khám báo viện phí 5 triệu, phải mổ ngay tối nay. Mọi người ủng hộ em với, chuyển khoản vào số tài khoản 0123456789 MB Bank Võ Thanh Tùng, được bao nhiêu hay bấy nhiêu ạ.',
+    },
+    {   // LOW with the notice: an approved centre raises money for its own vet bills
+        n: 9104, hours: 20, author: ['owner', 1, 'Trần Thị Hồng Nhung'], photo: ['case-cat', 6], tags: ['donation'],
+        text: 'Trạm Mái Ấm Sài Gòn cần ủng hộ viện phí cho 3 bé mèo đang điều trị giảm bạch cầu. Trạm nhận ủng hộ qua tài khoản của trạm STK 1903 5555 8888 Techcombank, sao kê công khai cuối tháng trên trang của trạm.',
+    },
+    {   // flagged by the rules though it is a warning; an admin clears it
+        n: 9105, hours: 30, author: ['user', 5, USER_NAMES[4]], photo: ['pet-dog', 11], tags: ['care'],
+        text: 'Cảnh báo mọi người: dạo này có tài khoản giả làm trạm cứu hộ, đòi chuyển khoản trước phí vận chuyển rồi chặn liên lạc. Trạm thật không bao giờ thu phí nhận nuôi qua tin nhắn, gặp trực tiếp rồi hãy nhận bé nhé.',
+    },
+];
+const REUSED_PHOTO = {
+    mediaId: did('photo-reused', 1),
+    publicId: 'https://images.unsplash.com/photo-' + PHOTOS['pet-dog'][6] + '?w=1200&q=75&auto=format&fit=crop',
+};
+
 // ── demo.user1's chats: a friend, the centre about the application, the rescuer of case R-D0030 ──
 // Three people, each pair once: [peer kind, peer n, peer name, type, related row, conversation name, related info, messages]
 // Each message is [from user1?, text, hours ago]. The last message from the peer stays unread for user1.
@@ -196,7 +226,8 @@ function seedChat(c) {
     return 1;
 }
 
-const postIds = POSTS.map((_, i) => did('post', i + 1)).concat(OWN_POSTS.map((p) => did('post', p.n)));
+const postIds = POSTS.map((_, i) => did('post', i + 1)).concat(OWN_POSTS.map((p) => did('post', p.n)))
+    .concat(SCAM_POSTS.map((p) => did('post', p.n)));
 
 if (typeof CLEANUP !== 'undefined' && CLEANUP) {
     print('Removed chats: ' + target.conversations.deleteMany({ _id: { $in: chatIds } }).deletedCount);
@@ -249,6 +280,17 @@ if (typeof CLEANUP !== 'undefined' && CLEANUP) {
                 confirmedAt: p.status === 'CONFIRMED' ? at : null,
             },
             createdAt: at, createdBy: USER1.userId, updatedAt: at, deleted: false,
+        };
+        written += target.posts.updateOne({ _id: did('post', p.n) }, { $setOnInsert: doc }, { upsert: true }).upsertedCount;
+    });
+    SCAM_POSTS.forEach((p) => {
+        const at = hoursAgo(p.hours);
+        const author = { userId: did(p.author[0], p.author[1]), fullName: p.author[2] };
+        const doc = {
+            author: author, content: p.text, media: [p.photo === 'reused' ? REUSED_PHOTO : media(p.photo[0], p.photo[1])],
+            tags: p.tags, stats: { likes: 1, comments: 0 }, previewComments: [],
+            facets: { category: 'GENERAL', species: null, province: null, needsRescue: false },
+            createdAt: at, createdBy: author.userId, updatedAt: at, deleted: false,
         };
         written += target.posts.updateOne({ _id: did('post', p.n) }, { $setOnInsert: doc }, { upsert: true }).upsertedCount;
     });
