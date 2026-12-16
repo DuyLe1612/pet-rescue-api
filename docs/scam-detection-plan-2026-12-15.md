@@ -227,13 +227,13 @@ Chỉ làm khi §9 xong. Xếp bảng tin theo mức liên quan (độ mới, t�
 
 Đã làm hết §3–§8 và phần *nice to have* §10. Code BE nằm trên nhánh `feat/scam-detection`, Web trên `feat/scam-review`. Cả hai chưa push.
 
-**Tình trạng kiểm thử:** các test liên quan đều qua (13 bộ, 152 test). Chưa chạy hết full test suite và chưa kiểm tra trên trình duyệt.
+**Tình trạng kiểm thử (16/12/2026):** toàn bộ test BE qua (59 bộ, 572 test). Web đã kiểm tra trên trình duyệt với dữ liệu demo, tắt AI: lời nhắc chuyển tiền, hàng chờ, gỡ cảnh báo, xác nhận lừa đảo (bài bị gỡ, tác giả nhận thông báo), thẻ số liệu và bảng tin "Dành cho bạn" ở cỡ điện thoại.
 
 ### 12.1 Khác với kế hoạch
 
 | Kế hoạch | Thực tế | Lý do |
 |---|---|---|
-| Tính dHash ngay khi upload | Tính khi đánh giá bài (ảnh nào chưa có hash thì hash luôn), và job nền mỗi 2 phút hash dần ảnh cũ, ảnh mới trước | Không đụng luồng upload. Ảnh cũ cũng được so |
+| Tính dHash ngay khi upload | Tính khi đánh giá bài (ảnh nào chưa có hash thì hash luôn), và job nền mỗi 2 phút hash dần ảnh cũ. Job hash hết ảnh cũ rồi mới chấm các bài có sẵn | Không đụng luồng upload. Nếu chấm bài trước khi hash xong thì bài cũ dùng lại ảnh sẽ bị bỏ sót, vì bài đã chấm không được chấm lại |
 | Cột mức rủi ro trong danh sách bài | Tab riêng **Nghi lừa đảo** ở `/quan-ly-bai-dang?risk=1`, cùng mục **Rủi ro lừa đảo** trong khung chi tiết bài | Hàng chờ cần sắp theo điểm và lọc "chờ xử lý / đã xử lý", việc mà danh sách bài không làm được |
 | Luật và AI cộng dồn | Thêm cơ chế **veto**: AI đã đọc bài mà không xác nhận tín hiệu của luật thì tín hiệu đó chỉ tính một nửa (`AI_DISAGREEMENT_FACTOR = 0.5`) | Dev cho thấy luật báo nhầm bài cảnh báo lừa đảo và bài gây quỹ minh bạch |
 | — | Thành viên trung tâm đã duyệt không bị tính tín hiệu "chưa có thành tích" | Test tích hợp cho thấy chủ trạm mới bị phạt oan |
@@ -289,4 +289,4 @@ Không cần sửa gì để app tiếp tục chạy. Các trường mới đề
 
 ### 12.5 Demo
 
-Kịch bản **3.10** trong `scripts/demo-data/README.md`: khoảng 30 giây sau khi API chạy, 5 bài mẫu được chấm điểm. Trong đó có bài của `demo.newbie1` dùng lại ảnh bé Gạo của trạm, để demo lớp ảnh dùng lại. Admin thử **Gỡ cảnh báo** và **Xác nhận lừa đảo** ở tab Nghi lừa đảo.
+Kịch bản **3.10** trong `scripts/demo-data/README.md`: khoảng 1 phút sau khi API chạy, 5 bài mẫu được chấm điểm. Trong đó có bài của `demo.newbie1` dùng lại ảnh bé Gạo của trạm, để demo lớp ảnh dùng lại. Admin thử **Gỡ cảnh báo** và **Xác nhận lừa đảo** ở tab Nghi lừa đảo.
