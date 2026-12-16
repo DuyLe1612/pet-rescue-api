@@ -1,6 +1,6 @@
 # PawHome — Tài liệu cho người mới: SRS tóm tắt, audit BE/Web/Flutter và kế hoạch
 
-> Cập nhật 02/12/2026. Viết cho người vừa vào dự án: đọc xong biết sản phẩm làm gì, ai dùng, mỗi kho mã đang ở đâu và việc tiếp theo là gì.
+> Cập nhật 02/12/2026, **audit lại 09/12/2026** (kết quả và những chỗ đã sửa: [§13](#13-audit-0912)). Viết cho người vừa vào dự án: đọc xong biết sản phẩm làm gì, ai dùng, mỗi kho mã đang ở đâu và việc tiếp theo là gì.
 > Tài liệu này **tổng hợp và thay phần mô tả** của [srs-and-feature-proposals-2026-11-16.md](srs-and-feature-proposals-2026-11-16.md); các đề xuất tính năng cũ ở đó vẫn giữ để tham khảo.
 
 ## Mục lục
@@ -18,6 +18,7 @@
 10. [Bắt đầu làm việc: cài đặt, tài khoản demo, quy ước](#10-bắt-đầu-làm-việc)
 11. [Thuật ngữ](#11-thuật-ngữ)
 12. [Câu hỏi còn mở](#12-câu-hỏi-còn-mở)
+13. [Audit 09/12](#13-audit-0912)
 
 ---
 
@@ -28,15 +29,15 @@
 
   | Kho | Công nghệ | Ai dùng | Tình trạng |
   |---|---|---|---|
-  | `pet-rescue-api` (BE) | Spring Boot 3.5, Java 21, PostgreSQL+PostGIS, MongoDB, Redis, RabbitMQ | Mọi client | **Gần đủ**: 189 endpoint, 482 test, mọi tính năng trong tài liệu này đều có API |
-  | `paw-home-ui` (Web) | Next.js 16, React, TanStack Query, shadcn | Người dùng, trung tâm, admin | **Gần đủ**: phần lớn đã lên `dev`; 9 tính năng mới nằm ở nhánh `feat/fe-features` chưa push |
-  | `paw-home-flutter` (App) | Flutter (Dart 3.12), go_router, dio | Người dùng | **Lỗi thời ~3 tuần**: làm tốt phần cơ bản (đăng nhập, bài đăng, thú, nhận nuôi, bản đồ, chat, thông báo) nhưng **thiếu khoảng nửa số tính năng người dùng** và có **1 lỗi chặn** khi nộp đơn nhận nuôi |
+  | `pet-rescue-api` (BE) | Spring Boot 3.5, Java 21, PostgreSQL+PostGIS, MongoDB, Redis, RabbitMQ | Mọi client | **Gần đủ**: 189 endpoint, 482 ca test, mọi tính năng trong tài liệu này đều có API; 1 lỗi nhỏ ở lời mời kết bạn (§5.4) |
+  | `paw-home-ui` (Web) | Next.js 16, React, TanStack Query, shadcn | Người dùng, trung tâm, admin | **Đủ** (09/12): mọi use case web trong tài liệu đã có trên `dev`, lint 0 lỗi, build qua. 19 commit trên `dev` **chưa push** lên GitHub |
+  | `paw-home-flutter` (App) | Flutter (Dart 3.12), go_router, dio | Người dùng | **Lỗi thời ~4 tuần**: làm tốt phần cơ bản (đăng nhập, bài đăng, thú, nhận nuôi, bản đồ, thông báo) nhưng **thiếu khoảng nửa số tính năng người dùng** và có **2 lỗi chặn**: nộp đơn cho bé có cảnh báo, và mở cuộc trò chuyện mới |
 
 - **Việc gấp nhất cho Flutter** (chi tiết ở [§9](#9-kế-hoạch-cho-nhóm-flutter)):
-  1. Sửa lỗi nộp đơn cho bé có cảnh báo (BE trả `422 MATCH_WARNING_NOT_ACKNOWLEDGED`).
+  1. Sửa 2 lỗi chặn: nộp đơn cho bé có cảnh báo (BE trả `422 MATCH_WARNING_NOT_ACKNOWLEDGED`) và mở chat mới (app gửi `type: "DIRECT"`, BE trả `400`; phải gửi `"GENERAL"`).
   2. Hoàn thiện **chuỗi cứu hộ** trên app: nhận ca, cập nhật tiến độ, báo cứu xong, xác nhận/khiếu nại, "Ca của tôi".
   3. Thêm **lạc/tìm thấy**, **độ phù hợp khi nhận nuôi**, **hỏi thăm sau nhận nuôi**.
-- **Hạn**: đầu tháng 1/2027, còn khoảng 4 tuần. Nhóm Flutter **làm đủ mọi giai đoạn**; BE demo chạy trên Render, có trigger giữ máy thức.
+- **Hạn**: đầu tháng 1/2027, còn khoảng 3 tuần (tính từ 09/12). Nhóm Flutter **làm đủ mọi giai đoạn**; BE demo chạy trên Render, có trigger giữ máy thức.
 
 ---
 
@@ -165,7 +166,7 @@ Mười nhóm. Mỗi nhóm ghi: để làm gì, gồm những gì, ai dùng.
 
 ## 3. Use case
 
-Ký hiệu cột trạng thái: ✅ có · 🟡 có một phần · ❌ chưa có · 🔶 có trên nhánh Web `feat/fe-features` (chưa push/merge) · — không định làm trên nền tảng đó.
+Ký hiệu cột trạng thái: ✅ có · 🟡 có một phần · ❌ chưa có hoặc đang lỗi · — không định làm trên nền tảng đó. Cột Web tính theo nhánh `dev` ngày 09/12 (bản 02/12 dùng thêm 🔶 cho nhánh `feat/fe-features`; nhánh đó nay đã nằm trong `dev`).
 
 ### 3.1 Tài khoản (F1)
 
@@ -175,7 +176,7 @@ Ký hiệu cột trạng thái: ✅ có · 🟡 có một phần · ❌ chưa c�
 | UC-02 | Đăng nhập, đăng xuất, tự làm mới phiên | Mọi người | ✅ | ✅ | ✅ |
 | UC-03 | Quên và đặt lại mật khẩu | Mọi người | ✅ | ✅ | ✅ |
 | UC-04 | Sửa hồ sơ cá nhân, ảnh đại diện, khu vực | Người dùng | ✅ | ✅ | ✅ |
-| UC-05 | Xem điểm uy tín | Người dùng | ✅ | 🟡 | ✅ |
+| UC-05 | Xem điểm uy tín | Người dùng | ✅ | ✅ | ✅ |
 
 ### 3.2 Cứu hộ (F2)
 
@@ -190,37 +191,37 @@ Ký hiệu cột trạng thái: ✅ có · 🟡 có một phần · ❌ chưa c�
 | UC-16 | Xác nhận hoặc khiếu nại báo cáo hoàn tất | Người báo | ✅ | ✅ | ❌ |
 | UC-17 | Xem "Ca của tôi" (ca đã báo, ca đang giúp) | Người dùng | ✅ | ✅ | ❌ |
 | UC-18 | Giữ nuôi bé đã cứu | Người cứu | ✅ | ✅ | ❌ |
-| UC-19 | Gắn cờ ca (sai, đã xử lý, trùng), rút lại | Người dùng | ✅ | 🔶 | ❌ |
+| UC-19 | Gắn cờ ca (sai, đã xử lý, trùng), rút lại | Người dùng | ✅ | ✅ | ❌ |
 | UC-20 | Hàng chờ cứu hộ của trung tâm, nhận ca cho trung tâm | Trung tâm | ✅ | ✅ | — |
 | UC-21 | Tiếp nhận bé thành hồ sơ thú | Trung tâm | ✅ | ✅ | — |
-| UC-22 | Xem AI đọc ca (mức khẩn, tóm tắt, còn thiếu gì) | Trung tâm, admin | ✅ | 🔶 | — |
-| UC-23 | Xử lý khiếu nại, ca quá hạn, ca bị gắn cờ | Admin | ✅ | ✅ / 🔶 (ca bị gắn cờ) | — |
+| UC-22 | Xem AI đọc ca (mức khẩn, tóm tắt, còn thiếu gì) | Trung tâm, admin | ✅ | ✅ | — |
+| UC-23 | Xử lý khiếu nại, ca quá hạn, ca bị gắn cờ | Admin | ✅ | ✅ | — |
 
 ### 3.3 Lạc và tìm thấy (F3)
 
 | Mã | Use case | Tác nhân | BE | Web | App |
 |---|---|---|---|---|---|
-| UC-30 | Báo thú lạc (từ form báo ca hoặc từ "Thú của tôi") | Chủ thú | ✅ | 🔶 | ❌ |
-| UC-31 | Báo nhặt được thú | Người nhặt | ✅ | 🔶 | ❌ |
-| UC-32 | Xem gợi ý ghép, xác nhận "đúng bé nhà tôi" hoặc từ chối | Chủ thú | ✅ | 🔶 | ❌ |
-| UC-33 | Chuyển ca nhặt được thành ca cứu hộ | Người nhặt, trung tâm | ✅ | 🔶 | ❌ |
+| UC-30 | Báo thú lạc (từ form báo ca hoặc từ "Thú của tôi") | Chủ thú | ✅ | ✅ | ❌ |
+| UC-31 | Báo nhặt được thú | Người nhặt | ✅ | ✅ | ❌ |
+| UC-32 | Xem gợi ý ghép, xác nhận "đúng bé nhà tôi" hoặc từ chối | Chủ thú | ✅ | ✅ | ❌ |
+| UC-33 | Chuyển ca nhặt được thành ca cứu hộ | Người nhặt, trung tâm | ✅ | ✅ | ❌ |
 
 ### 3.4 Thú (F4)
 
 | Mã | Use case | Tác nhân | BE | Web | App |
 |---|---|---|---|---|---|
 | UC-40 | Duyệt thú chờ nhận nuôi (tìm, lọc), xem chi tiết và hồ sơ y tế | Mọi người | ✅ | ✅ | ✅ |
-| UC-41 | Thêm, sửa, xoá thú của mình; ảnh; hồ sơ y tế; đổi trạng thái | Người dùng | ✅ | 🔶 (thêm) | ✅ |
-| UC-42 | Công khai / riêng tư hồ sơ thú | Người dùng | ✅ | 🔶 | ❌ |
+| UC-41 | Thêm, sửa, xoá thú của mình; ảnh; hồ sơ y tế; đổi trạng thái | Người dùng | ✅ | ✅ | ✅ |
+| UC-42 | Công khai / riêng tư hồ sơ thú | Người dùng | ✅ | ✅ | ❌ |
 | UC-43 | Quản lý thú của trung tâm, đặc điểm, y tế | Trung tâm | ✅ | ✅ | — |
 
 ### 3.5 Nhận nuôi (F5)
 
 | Mã | Use case | Tác nhân | BE | Web | App |
 |---|---|---|---|---|---|
-| UC-50 | Điền hồ sơ người nhận nuôi | Người dùng | ✅ | 🔶 | ❌ |
-| UC-51 | Xem độ phù hợp với một bé | Người dùng | ✅ | 🔶 | ❌ |
-| UC-52 | Nộp đơn (có chữ ký), xác nhận đã đọc cảnh báo | Người dùng | ✅ | ✅ (🔶 phần cảnh báo) | 🟡 **lỗi 422 khi bé có cảnh báo** |
+| UC-50 | Điền hồ sơ người nhận nuôi | Người dùng | ✅ | ✅ | ❌ |
+| UC-51 | Xem độ phù hợp với một bé | Người dùng | ✅ | ✅ | ❌ |
+| UC-52 | Nộp đơn (có chữ ký), xác nhận đã đọc cảnh báo | Người dùng | ✅ | ✅ | 🟡 **lỗi 422 khi bé có cảnh báo** |
 | UC-53 | Xem đơn của mình, huỷ đơn chờ duyệt | Người dùng | ✅ | ✅ | ✅ |
 | UC-54 | Duyệt / từ chối đơn theo độ phù hợp, hẹn đón, xác nhận đã đón | Trung tâm | ✅ | ✅ | — |
 
@@ -229,11 +230,11 @@ Ký hiệu cột trạng thái: ✅ có · 🟡 có một phần · ❌ chưa c�
 | Mã | Use case | Tác nhân | BE | Web | App |
 |---|---|---|---|---|---|
 | UC-60 | Trả lời hỏi thăm qua link email | Người nhận nuôi | ✅ | ✅ | — (link mở web) |
-| UC-61 | Xem lịch hỏi thăm, trả lời ngay trong app, tắt/bật hỏi thăm | Người nhận nuôi | ✅ | 🔶 | ❌ |
+| UC-61 | Xem lịch hỏi thăm, trả lời ngay trong app, tắt/bật hỏi thăm | Người nhận nuôi | ✅ | ✅ | ❌ |
 | UC-62 | Xin hỗ trợ / báo không nuôi được nữa | Người nhận nuôi | ✅ | ✅ | ❌ |
 | UC-63 | Xử lý việc đỏ/vàng, ghi kết quả | Trung tâm | ✅ | ✅ | — |
-| UC-64 | Thu hồi bé (lý do + ảnh) | Trung tâm | ✅ | 🔶 | — |
-| UC-65 | Xem số liệu hỏi thăm | Admin | ✅ | 🔶 | — |
+| UC-64 | Thu hồi bé (lý do + ảnh) | Trung tâm | ✅ | ✅ | — |
+| UC-65 | Xem số liệu hỏi thăm | Admin | ✅ | ✅ | — |
 
 ### 3.7 Trung tâm (F7)
 
@@ -241,7 +242,7 @@ Ký hiệu cột trạng thái: ✅ có · 🟡 có một phần · ❌ chưa c�
 |---|---|---|---|---|---|
 | UC-70 | Đăng ký trung tâm | Người dùng | ✅ | ✅ | ❌ |
 | UC-71 | Duyệt trung tâm | Admin | ✅ | ✅ | — |
-| UC-72 | Quản lý thành viên | Chủ trung tâm | ✅ | ✅ | — |
+| UC-72 | Quản lý thành viên | Chủ trung tâm | ✅ | ✅ (sửa 09/12: trước đó thêm thành viên luôn lỗi) | — |
 | UC-73 | Xem trang trung tâm công khai | Mọi người | ✅ | ✅ | ❌ |
 
 ### 3.8 Cộng đồng (F8)
@@ -251,16 +252,16 @@ Ký hiệu cột trạng thái: ✅ có · 🟡 có một phần · ❌ chưa c�
 | UC-80 | Xem bảng tin, lọc | Mọi người | ✅ | ✅ | ✅ |
 | UC-81 | Đăng, sửa, xoá bài có ảnh và tag | Người dùng | ✅ | ✅ | ✅ |
 | UC-82 | Thích, bình luận, trả lời | Người dùng | ✅ | ✅ | ✅ |
-| UC-83 | Xác nhận / sửa / bỏ qua / đọc lại nhãn AI của bài mình | Tác giả | ✅ | 🔶 | ❌ |
+| UC-83 | Xác nhận / sửa / bỏ qua / đọc lại nhãn AI của bài mình | Tác giả | ✅ | ✅ | ❌ |
 | UC-84 | Kiểm duyệt bài | Admin | ✅ | ✅ | — |
 
 ### 3.9 Liên lạc (F9)
 
 | Mã | Use case | Tác nhân | BE | Web | App |
 |---|---|---|---|---|---|
-| UC-90 | Chat realtime, hộp thư, tin chưa đọc | Người dùng | ✅ | 🔶 | ✅ |
-| UC-91 | Nhắn từ ca, từ đơn, từ bài, từ trang thú | Người dùng | ✅ | 🔶 (ca, đơn) | ✅ (bài, thú) |
-| UC-92 | Bạn bè: lời mời, đồng ý, từ chối | Người dùng | ✅ | 🔶 | ❌ |
+| UC-90 | Chat realtime, hộp thư, tin chưa đọc | Người dùng | ✅ | ✅ | 🟡 **chỉ dùng được hội thoại có sẵn** (xem §7.2) |
+| UC-91 | Nhắn từ ca, từ đơn, từ bài, từ trang thú | Người dùng | ✅ | ✅ (ca, đơn, bài, thú) | ❌ **lỗi 400 khi mở chat mới** (gửi `DIRECT`) |
+| UC-92 | Bạn bè: lời mời, đồng ý, từ chối | Người dùng | ✅ | ✅ | ❌ |
 | UC-93 | Thông báo trong app | Người dùng | ✅ | ✅ | 🟡 chỉ mở được ca/đơn |
 | UC-94 | Push notification lên điện thoại | Người dùng | 🟡 có endpoint đăng ký token | — | ❌ |
 
@@ -362,10 +363,10 @@ Dashboard → **Việc cần xử lý** (trung tâm chờ duyệt, báo cáo b�
 
 | Hạng mục | Hiện trạng |
 |---|---|
-| Endpoint REST | **189** (25 controller), Swagger tại `/swagger-ui.html` |
+| Endpoint REST | **189** (25 controller REST, cộng 1 controller WebSocket), Swagger tại `/swagger-ui.html` |
 | Realtime | WebSocket `/chat-ws?token=…`: `message`, `ack`, `read`, `typing`, `presence`, `conversation_update`, `notification` |
 | Migration | Flyway tới **V37** |
-| Test | **482** test, đều qua; test tích hợp chạy PostGIS và Mongo thật qua Testcontainers (cần Docker) |
+| Test | **482** ca test, đều qua ở lần chạy 02/12 (mã có 435 phương thức `@Test`/`@ParameterizedTest`; số ca lớn hơn vì test tham số hoá). Test tích hợp chạy PostGIS và Mongo thật qua Testcontainers (cần Docker); audit 09/12 không chạy lại vì máy không bật Docker |
 | Job nền | AI đọc bài, AI đọc ca, chấm bù độ phù hợp, gửi/nhắc/hết hạn hỏi thăm, ca quá hạn, giữ ca hết hạn |
 | Dữ liệu demo | `scripts/demo-data`: 47 tài khoản, 8 trung tâm, 62 thú, 83 ca, 37 đơn, chat, kịch bản cho 3 tài khoản demo |
 
@@ -380,7 +381,7 @@ F1–F10 đều có API đầy đủ (xem cột BE ở [§3](#3-use-case)). Ph�
 ### 5.3 Tình trạng nhánh
 
 - Mọi PR đã merge (`#21–#32`).
-- **Còn 1 commit chưa push:** `04deea3` trên `feat/post-location-and-centre-detail` (sửa mã "thông tin còn thiếu" trong seed AI đọc ca).
+- **Còn 1 commit chưa push:** `04deea3` trên `feat/post-location-and-centre-detail` (sửa mã "thông tin còn thiếu" trong seed AI đọc ca). Kiểm lại 09/12: vẫn chưa push.
 
 ### 5.4 Rủi ro và việc nên làm
 
@@ -388,7 +389,9 @@ F1–F10 đều có API đầy đủ (xem cột BE ở [§3](#3-use-case)). Ph�
 |---|---|---|
 | Cao | Staging Render free **ngủ sau 15 phút**, lần gọi đầu mất 30–60 giây (app Flutter để timeout 60 s vì vậy) | **Đã chốt:** demo dùng Render, có trigger gọi trước để giữ máy thức. Người demo kiểm tra trigger đã chạy trước giờ bảo vệ |
 | Cao | AI **tắt mặc định** (`AI_POST_ANALYSIS_ENABLED=false`); nếu bật cần khoá API và hạn mức | Chốt model và khoá trước demo; dữ liệu demo đã có sẵn kết quả AI nên demo vẫn xem được khi tắt |
-| Vừa | Push notification: BE nhận token (`/users/me/push-token`) nhưng chưa có client nào đăng ký | Nếu muốn push trên app: thêm Firebase vào Flutter, kiểm tra phía gửi trong BE |
+| Vừa | Push notification: BE nhận token ở `POST /users/me/push-token` với body `{"expoPushToken": "..."}` và gửi qua **Expo Push** (`ExpoPushNotificationAdapter`, `https://exp.host/...`), **không phải Firebase**. Chưa có client nào đăng ký | App Flutter dùng Firebase Messaging sẽ có token FCM, Expo không gửi được tới token đó. Muốn push trên app thì BE phải thêm một adapter FCM (Firebase Admin SDK) bên cạnh Expo |
+| Vừa | Gửi lời mời kết bạn tới người **đã là bạn** làm quan hệ quay về `PENDING`: `FriendDomainService.sendRequest` chỉ chặn lời mời đang chờ, rồi dùng lại bản ghi cũ và đặt `PENDING` | Trả `FRIEND_EXISTS` khi bản ghi đã `ACCEPTED`. Web đã tránh bằng cách không hiện nút "Kết bạn" với bạn bè; app cần làm giống vậy |
+| Thấp | `ConversationType` chỉ nhận `RESCUE`, `ADOPTION`, `GENERAL`; app Flutter đang gửi `DIRECT` nên mọi lần mở chat mới bị `400` | Sửa ở app (§9 Giai đoạn 0). Nếu cần cứu các bản APK đã phát, thêm alias `DIRECT → GENERAL` vào `EnumAliases` ở BE (một dòng) |
 | Vừa | Bảo mật đã nêu trong SRS cũ (thời hạn access token ở profile production, lộ email/SĐT ở `GET /users/{id}`) | Kiểm lại trước demo |
 | Thấp | Ca báo từ app không có tên phường/tỉnh (app không gửi) | BE vẫn đưa vào hàng chờ mọi tỉnh; nên để app gửi (xem §9) |
 
@@ -397,18 +400,20 @@ F1–F10 đều có API đầy đủ (xem cột BE ở [§3](#3-use-case)). Ph�
 ## 6. Audit: Web (`paw-home-ui`)
 
 **Kho:** `Nartt11/paw-home-ui`, nhánh tích hợp `dev` (phát hành lên `main`).
-**Công nghệ:** Next.js 16 (Turbopack), React, TanStack Query, react-hook-form + zod, shadcn/Radix, MapLibre (react-map-gl).
+**Công nghệ:** Next.js 16 (Turbopack), React, TanStack Query, react-hook-form + zod, shadcn/Radix, MapLibre (react-map-gl). Kho dùng **pnpm** (`pnpm-lock.yaml`).
 
 ### 6.1 Có gì
 
-- **Trang công khai:** trang chủ (số liệu thật, banner), bản đồ cứu hộ, nhận nuôi + chi tiết bé, cộng đồng, trang trung tâm, ủng hộ (đánh dấu là bản mẫu).
-- **Trang người dùng:** hồ sơ của tôi (thông tin, đơn nhận nuôi, trung tâm), thú của tôi, ca của tôi, trả lời hỏi thăm qua link.
-- **Khu quản trị (`/dashboard`…):** tổng quan, thú, thành viên, trung tâm, người dùng, vai trò, bài đăng, tag, cấu hình AI, banner, quản lý cứu trợ (bản đồ + báo cáo hoàn tất), hàng chờ cứu hộ, nhận nuôi (một danh sách theo tab, nhật ký thu hồi), việc sau nhận nuôi.
+- **Trang công khai:** trang chủ (số liệu thật, banner), bản đồ cứu hộ, nhận nuôi + chi tiết bé (độ phù hợp, nhắn chủ bé), cộng đồng (nhắn tác giả bài), trang trung tâm, ủng hộ (đánh dấu là bản mẫu).
+- **Trang người dùng:** hồ sơ của tôi (thông tin, **điểm uy tín**, hồ sơ người nhận nuôi, đơn nhận nuôi, trung tâm), thú của tôi (thêm, **sửa, đổi trạng thái, hồ sơ sức khoẻ, xoá**, công khai/riêng tư, báo lạc), ca của tôi, tin nhắn (chat, bạn bè, **tìm người để kết bạn**), **trang của người khác** `/nguoi-dung/{id}` (uy tín, nhắn tin, kết bạn), trả lời hỏi thăm.
+- **Khu quản trị (`/dashboard`…):** tổng quan, thú, thành viên, trung tâm, người dùng, vai trò, bài đăng, tag, cấu hình AI, banner, quản lý cứu trợ (bản đồ + báo cáo hoàn tất), hàng chờ cứu hộ, ca bị gắn cờ, nhận nuôi (một danh sách theo tab, thu hồi, nhật ký thu hồi), việc sau nhận nuôi, số liệu hỏi thăm.
 - Quy tắc giao diện chung: bấm dòng mở chi tiết; chỉ trang hàng chờ có nút chính trên dòng; thao tác phá huỷ nằm trong ⋮ và luôn hỏi lại; bảng màu trạng thái thống nhất.
 
-### 6.2 Nhánh `feat/fe-features` (10 commit, **chưa push**)
+### 6.2 Đã đưa lên `dev` ngày 09/12 (local, **chưa push**)
 
-Đã làm và thử trên trình duyệt với dữ liệu demo:
+`dev` đi trước `origin/dev` 19 commit, mỗi commit một việc, không commit nào có dòng co-author.
+
+**10 commit của nhánh `feat/fe-features`** (fast-forward, giữ nguyên):
 
 | Issue | Nội dung |
 |---|---|
@@ -420,20 +425,35 @@ F1–F10 đều có API đầy đủ (xem cột BE ở [§3](#3-use-case)). Ph�
 | #33 | Trả lời hỏi thăm trong app, tắt/bật, số liệu cho admin |
 | #34 | Thu hồi bé (lý do + ảnh) |
 | #37 | `/tin-nhan`: chat realtime, bạn bè, nút tin nhắn trên header |
+| — | Sửa nhỏ: quy định chỗ ở hiện đúng giá trị đã lưu, loài tiếng Việt trong panel AI, người xử lý không thấy nút gắn cờ |
 | #26 | Giao diện điện thoại: bản đồ, nhận nuôi, hộp thư |
+
+**9 commit mới**, làm theo phần "Còn lại" của bản 02/12 và những lỗi tìm thấy khi làm:
+
+| Commit | Nội dung | Use case |
+|---|---|---|
+| `fix(members)` | Thêm thành viên trung tâm **luôn lỗi**: web gửi `email`, BE cần `userId`. Nay chủ trung tâm tìm người theo tên/username (`GET /users/search`) rồi chọn. Đổi vai trò dùng `PATCH` (web dùng `PUT`, BE không có). Bỏ lựa chọn `OWNER` mà BE từ chối | UC-72 |
+| `fix(lint)` | Hết lỗi lint: bỏ `any` (gồm `services/rescue-case/rescue-case.ts`), không gọi `setState` trong effect (trang nhận nuôi, `useIsMobile`) | — |
+| `feat(profile)` | Điểm uy tín và mức trên trang hồ sơ, kèm giải thích điểm lên xuống thế nào | UC-05 |
+| `feat(users)` | Trang người khác `/nguoi-dung/{id}`: tên, khu vực, trung tâm, ngày tham gia, uy tín, **Nhắn tin**, **Kết bạn** (hoặc "Đồng ý kết bạn" nếu họ mời trước, "Bạn bè" nếu đã là bạn). Tên tác giả bài và bình luận mở trang này | UC-92 |
+| `feat(friends)` | Tab Bạn bè trong `/tin-nhan` có ô "Tìm người để kết bạn" | UC-92 |
+| `feat(chat)` | Nhắn cho tác giả bài (trang bài) và cho chủ bé (trang bé, khi chủ là người) | UC-91 |
+| `fix(pets)` | Hộp thoại sửa thú lặp render vô hạn khi không truyền ảnh ("Maximum update depth exceeded") | — |
+| `feat(my-pets)` | Thú của tôi: sửa thông tin và trạng thái, hồ sơ sức khoẻ (xem + thêm, gửi `recordType` mà BE bắt buộc), xoá bé (không áp dụng cho bé nhận nuôi). Danh sách tự làm mới sau khi thêm/sửa/xoá | UC-41 |
+| `fix(seo)` | Tiêu đề tab cho Cộng đồng, Tin nhắn, Ca của tôi, Thú của tôi, Hỏi thăm | — |
+
+Đã kiểm: `tsc` qua, `eslint` **0 lỗi** (48 cảnh báo, chủ yếu biến không dùng), `next build` qua. Đã thử trên trình duyệt với BE staging và `demo.user1`: điểm uy tín, trang người khác, tìm người kết bạn, nút nhắn tác giả bài, hồ sơ sức khoẻ, hộp thoại sửa thú. Không bấm các nút ghi dữ liệu (gửi lời mời, lưu, xoá) để không đổi dữ liệu demo trên staging.
 
 ### 6.3 Còn lại
 
-- **Push nhánh `feat/fe-features` và mở PR vào `dev`.**
-- 18 issue đang mở trên GitHub, phần lớn (#20–#37) **đã xong nhưng chưa đóng** (PR vào `dev` không tự đóng issue).
-- Lỗi cũ chưa sửa: cảnh báo hydration ở `/ho-so-cua-toi`; vài lỗi lint có từ trước (ví dụ `any` trong `services/rescue-case/rescue-case.ts`, `setState` trong effect ở trang nhận nuôi).
-- Chưa có: gửi lời mời kết bạn từ trang người khác (chỉ nhận/đồng ý), push trên web.
-
----
+- **Push `dev` lên GitHub** (19 commit). Sau đó mở PR `dev → main` khi muốn phát hành.
+- **Đóng issue:** 18 issue đang mở (#20–#37) đều đã xong trong mã nhưng chưa đóng, vì PR vào `dev` không tự đóng issue. #29 (mã tỉnh trùng mã phường) cũng đã được sửa: `hooks/use-location.ts` chỉ lấy mã từ danh mục `/locations/p`, không đoán.
+- **Cảnh báo hydration ở `/ho-so-cua-toi`:** không tái hiện được ngày 09/12 (đã thử khi chưa và đã đăng nhập, cả `?tab=adoptions`). Coi như đã hết; mở lại nếu gặp.
+- Chưa có, nhưng không nằm trong use case: đổi ảnh thú của mình sau khi tạo (chỉ khu quản trị có tab ảnh), push trên web (UC-94 không định làm trên web).
 
 ## 7. Audit: Flutter (`paw-home-flutter`)
 
-**Kho:** `Nartt11/paw-home-flutter`, nhánh `main`. **Commit cuối: 12/11/2026** (gộp `feat/realtime`), tức **chậm khoảng 3 tuần** so với BE và Web.
+**Kho:** `Nartt11/paw-home-flutter`, nhánh `main`. **Commit cuối: 12/11/2026** (gộp `feat/realtime`; kiểm lại 09/12, chưa có commit mới), tức **chậm khoảng 4 tuần** so với BE và Web.
 **Công nghệ:** Dart `^3.12`, Material 3, `go_router` (5 tab), `dio` (tự gắn token, refresh khi 401), `flutter_secure_storage`, `image_picker`, `flutter_map` (OpenStreetMap), `geolocator`, `url_launcher`, `web_socket_channel`. State bằng `ChangeNotifier`, không dùng thư viện state/DI.
 **Cấu trúc:** 121 file Dart theo feature (`auth, posts, pets, adoptions, rescue, chat, notifications, profile`), mỗi feature có `data / domain / presentation`; có thư mục `test/` và tài liệu `docs/API_DOCUMENTATION.md`, `docs/screens_spec.md`.
 
@@ -448,27 +468,28 @@ F1–F10 đều có API đầy đủ (xem cột BE ở [§3](#3-use-case)). Ph�
 | Thú: khám phá, chi tiết, hồ sơ y tế; thú của tôi (thêm/sửa/xoá, ảnh, y tế, đổi trạng thái) | ✅ | Khớp BE |
 | Nhận nuôi: nộp đơn có **chữ ký tay**, đơn của tôi, huỷ đơn | 🟡 | Xem lỗi 7.2 #1 |
 | Bản đồ ca (lọc, vị trí tôi), chi tiết ca (gọi, chỉ đường), báo ca SOS | 🟡 | Thiếu toàn bộ phần "đi cứu" |
-| Chat realtime (danh sách, tin đến ngay, đang nhập, tin cũ, xoá), tìm người dùng, nhắn từ bài/thú | ✅ | Cùng giao thức `/chat-ws` với Web |
+| Chat realtime (danh sách, tin đến ngay, đang nhập, tin cũ, xoá), tìm người dùng, nhắn từ bài/thú | 🟡 | Cùng giao thức `/chat-ws` với Web. Chat tiếp trong hội thoại có sẵn được; **mở hội thoại mới thì lỗi** (xem 7.2 #2) |
 | Thông báo: chuông, số chưa đọc, đọc một/đọc hết | 🟡 | Chỉ mở được thông báo ca/đơn |
 | Hồ sơ, điểm uy tín, sửa hồ sơ, ảnh đại diện | ✅ | Dùng `PUT /users/me/profile` (đúng) |
 
-**Đối chiếu API:** tất cả **khoảng 50 đường dẫn API** app đang gọi **vẫn còn** trong BE, không có endpoint nào bị đổi tên hay xoá. Một số chỗ đã được BE "đỡ" giúp: app gửi loài là "Chó"/"Mèo", BE tự chuẩn hoá thành "Dog"/"Cat".
+**Đối chiếu API:** cả **49 đường dẫn** trong `api_endpoints.dart` **vẫn còn** trong BE (kiểm bằng script 09/12), không có endpoint nào bị đổi tên hay xoá. Nhưng đường dẫn đúng chưa đủ: giá trị gửi đi cũng phải đúng (xem lỗi #2 dưới đây). Một số chỗ đã được BE "đỡ" giúp: app gửi loài là "Chó"/"Mèo", BE tự chuẩn hoá thành "Dog"/"Cat".
 
 ### 7.2 Lỗi và lệch hợp đồng (cần sửa trước)
 
 | # | Mức | Vấn đề | Cách sửa |
 |---|---|---|---|
 | 1 | **Chặn** | Nộp đơn cho bé có **cảnh báo phù hợp** (dị ứng, nội quy…) → BE trả `422 MATCH_WARNING_NOT_ACKNOWLEDGED`. App không gửi `acknowledgedWarnings` và không hiện cảnh báo | Trước khi nộp gọi `GET /pets/{id}/match`; có `warnings` thì hiện danh sách + ô "Tôi đã đọc"; gửi `acknowledgedWarnings: true`. Xử lý cả `422 ADOPTER_PROFILE_REQUIRED` |
-| 2 | Vừa | Báo ca không gửi `provinceCode/provinceName/wardCode/wardName`, `locationText`, `caseType`, `shareAsPost` | Lấy phường/tỉnh từ toạ độ (Web dùng reverse geocode qua `/locations`), thêm lựa chọn loại ca (§9 Giai đoạn 2) |
-| 3 | Vừa | Thông báo kiểu mới (`RESCUE_MATCH_SUGGESTED`, `RESCUE_COMPLETION_*`, `FOLLOWUP_*`, `ADOPTION_RECLAIMED`…) hiện chữ nhưng **không bấm mở được** | Thêm điều hướng theo `type` và `data` (caseId, applicationId, followupId) |
-| 4 | Thấp | Ca lạc/tìm thấy trên bản đồ hiển thị như ca cứu hộ thường | Đọc `caseType`, đổi biểu tượng/nhãn |
-| 5 | Thấp | `baseUrl` mặc định trỏ Render free (ngủ) | Giữ, nhưng ghi rõ cách trỏ về BE local trong README |
+| 2 | **Chặn** | Mở chat mới (nhắn từ bài, từ thú, từ tìm người) gửi `{"type": "DIRECT", ...}` tới `POST /chats/conversations`. BE chỉ nhận `RESCUE`, `ADOPTION`, `GENERAL` nên trả `400` (đã thử trên staging 09/12). Test của app cũng đang khẳng định `DIRECT` nên vẫn xanh | Gửi `type: "GENERAL"` trong `chat_datasource.dart` (`openDirect`) và sửa các test kèm theo. Hội thoại 1-1 giữa hai người là duy nhất, BE trả lại hội thoại cũ nếu đã có |
+| 3 | Vừa | Báo ca không gửi `provinceCode/provinceName/wardCode/wardName`, `locationText`, `caseType`, `shareAsPost` | Lấy tên phường/tỉnh từ toạ độ (Web gọi Nominatim của OpenStreetMap), rồi khớp với danh mục `GET /locations/p` và `/locations/p/{code}` để lấy mã; không khớp thì để trống mã (xem `hooks/use-location.ts` của Web). Thêm lựa chọn loại ca (§9 Giai đoạn 2) |
+| 4 | Vừa | Thông báo kiểu mới (`RESCUE_MATCH_SUGGESTED`, `RESCUE_COMPLETION_*`, `FOLLOWUP_*`, `ADOPTION_RECLAIMED`…) hiện chữ nhưng **không bấm mở được** | Thêm điều hướng theo `type` và `data` (caseId, applicationId, followupId) |
+| 5 | Thấp | Ca lạc/tìm thấy trên bản đồ hiển thị như ca cứu hộ thường | Đọc `caseType`, đổi biểu tượng/nhãn |
+| 6 | Thấp | `baseUrl` mặc định trỏ Render free (ngủ) | Giữ, nhưng ghi rõ cách trỏ về BE local trong README |
 
 ### 7.3 Thiếu so với BE/Web (lỗi thời tới đâu)
 
 Tính theo **use case dành cho người dùng phổ thông** (bỏ phần trung tâm/admin vốn để trên web):
 
-- Có tổng cộng ~30 use case người dùng. App **làm được ~14**, **làm một phần ~4**, **thiếu ~12**.
+- Có tổng cộng ~30 use case người dùng. App **làm được ~13**, **làm một phần hoặc đang lỗi ~5**, **thiếu ~12** (09/12: chat chuyển từ "làm được" sang "đang lỗi" vì lỗi `DIRECT`).
 - Phần thiếu tập trung ở đúng **ba chuỗi giá trị chính** của đề tài:
   1. **Đi cứu** (UC-12 → UC-18): nhận ca, tiến độ, báo cứu xong, xác nhận/khiếu nại, ca của tôi, giữ nuôi.
   2. **Lạc/tìm thấy** (UC-30 → UC-33).
@@ -481,18 +502,20 @@ Tính theo **use case dành cho người dùng phổ thông** (bỏ phần trung
 
 ## 8. Bảng phủ tính năng
 
-| Nhóm | BE | Web (`dev`) | Web (`feat/fe-features`) | Flutter |
-|---|---|---|---|---|
-| F1 Tài khoản | ✅ | ✅ | ✅ | ✅ |
-| F2 Báo ca, điều phối | ✅ | ✅ | ✅ + gắn cờ, AI đọc ca | 🟡 xem + báo |
-| F3 Lạc/tìm thấy | ✅ | ❌ | ✅ | ❌ |
-| F4 Hồ sơ thú | ✅ | ✅ | ✅ + công khai/riêng tư, báo lạc | ✅ (thiếu công khai/riêng tư) |
-| F5 Nhận nuôi, độ phù hợp | ✅ | 🟡 (lỗi 422) | ✅ | 🟡 (lỗi 422, không có độ phù hợp) |
-| F6 Sau nhận nuôi | ✅ | 🟡 | ✅ | ❌ |
-| F7 Trung tâm | ✅ | ✅ | ✅ | ❌ (không cần quản trị; nên có trang công khai) |
-| F8 Cộng đồng | ✅ | ✅ | ✅ + xác nhận AI | ✅ (thiếu xác nhận AI) |
-| F9 Liên lạc | ✅ | ✅ thông báo, ❌ chat | ✅ chat, bạn bè | ✅ chat, 🟡 thông báo, ❌ bạn bè, push |
-| F10 Quản trị | ✅ | ✅ | ✅ + ca bị gắn cờ, số liệu hỏi thăm | — |
+Cột Web tính theo `dev` ngày 09/12 (đã gồm `feat/fe-features` và các commit mới ở §6.2).
+
+| Nhóm | BE | Web (`dev`) | Flutter |
+|---|---|---|---|
+| F1 Tài khoản | ✅ | ✅ (thêm điểm uy tín) | ✅ |
+| F2 Báo ca, điều phối | ✅ | ✅ gồm gắn cờ, AI đọc ca | 🟡 xem + báo |
+| F3 Lạc/tìm thấy | ✅ | ✅ | ❌ |
+| F4 Hồ sơ thú | ✅ | ✅ gồm sửa, xoá, sức khoẻ, công khai/riêng tư, báo lạc cho thú của mình | ✅ (thiếu công khai/riêng tư) |
+| F5 Nhận nuôi, độ phù hợp | ✅ | ✅ | 🟡 (lỗi 422, không có độ phù hợp) |
+| F6 Sau nhận nuôi | ✅ | ✅ | ❌ |
+| F7 Trung tâm | ✅ | ✅ (thêm thành viên đã sửa) | ❌ (không cần quản trị; nên có trang công khai) |
+| F8 Cộng đồng | ✅ | ✅ gồm xác nhận AI | ✅ (thiếu xác nhận AI) |
+| F9 Liên lạc | ✅ (lỗi nhỏ ở kết bạn, §5.4) | ✅ chat, bạn bè, tìm người, trang người khác | 🟡 chat (không mở được hội thoại mới), 🟡 thông báo, ❌ bạn bè, push |
+| F10 Quản trị | ✅ | ✅ gồm ca bị gắn cờ, số liệu hỏi thăm | — |
 
 ---
 
@@ -514,6 +537,7 @@ Tính theo **use case dành cho người dùng phổ thông** (bỏ phần trung
 |---|---|---|
 | Cài Flutter SDK, chạy app với **BE local + dữ liệu demo** (§10), đăng nhập `demo.user1` | — | Thấy 3 cuộc chat, 5 thú, thông báo |
 | **Sửa lỗi 422 nộp đơn**: lấy độ phù hợp, hiện cảnh báo, ô xác nhận, gửi `acknowledgedWarnings` | `GET /pets/{id}/match`, `POST /adoptions` | Nộp được đơn cho bé có cảnh báo; bé không cảnh báo nộp như cũ |
+| **Sửa lỗi mở chat mới**: `openDirect` gửi `type: "GENERAL"` thay cho `"DIRECT"`; sửa các test đang khẳng định `DIRECT` | `POST /chats/conversations` | Nhắn từ bài, từ thú, từ tìm người mở được cuộc trò chuyện; mở lại lần hai vào đúng cuộc cũ |
 | Điều hướng mọi loại thông báo mới | `GET /notifications` | Bấm thông báo gợi ý ghép, hỏi thăm, báo cáo hoàn tất đều mở đúng màn |
 
 Tham khảo Web: `app/(public)/nhan-nuoi/[petId]/page.tsx`, `components/matching/PetMatchCard.tsx`.
@@ -528,7 +552,7 @@ Tham khảo Web: `app/(public)/nhan-nuoi/[petId]/page.tsx`, `components/matching
 | **Xác nhận / khiếu nại** báo cáo (cho người báo) | `POST /rescue-cases/completions/{id}/confirm`, `/dispute` | Kịch bản `demo.user1` ca R-D0030 làm được |
 | **Ca của tôi** (2 tab: đang giúp / đã báo) | `GET /users/me/rescue-cases`, `/users/me/rescue-claims` | Mở ca từ danh sách và từ thông báo |
 | **Giữ nuôi** bé đã cứu | `POST /rescue-cases/{id}/keep-pet` | Bé xuất hiện ở Thú của tôi |
-| Báo ca: gửi **phường/tỉnh**, **ca trùng** và **sơ cứu** khi báo, tuỳ chọn **đăng kèm bài** | `GET /locations/...`, `GET /rescue-cases/possible-duplicates`, `GET /rescue-cases/first-aid` | Ca báo từ app có địa chỉ chữ, hiện đúng tỉnh trong hàng chờ trung tâm |
+| Báo ca: gửi **phường/tỉnh**, **ca trùng** và **sơ cứu** khi báo, tuỳ chọn **đăng kèm bài** | `GET /locations/p`, `GET /locations/p/{code}` (mã phường/tỉnh; tên lấy từ reverse geocode, ví dụ Nominatim), `GET /rescue-cases/possible-duplicates`, `GET /rescue-cases/first-aid` | Ca báo từ app có địa chỉ chữ, hiện đúng tỉnh trong hàng chờ trung tâm |
 | **Gắn cờ** ca (không phải người báo, không phải người xử lý) | `POST /rescue-cases/{id}/flags`, `DELETE .../flags/me` | Có "Bạn đã báo · Rút lại" |
 
 Tham khảo Web: `components/rescue-case/RescueCaseViewDetail.tsx`, `RescueCaseCreate.tsx`, `CaseModeration.tsx`, `app/(public)/ca-cua-toi/page.tsx`.
@@ -560,11 +584,12 @@ Tham khảo Web: `components/matching/AdopterProfileForm.tsx`, `components/follo
 
 | Việc | Endpoint | Ghi chú |
 |---|---|---|
+| Điểm uy tín ở trang hồ sơ đã có; thêm trang người khác (uy tín, nhắn tin, kết bạn) | `GET /users/{id}`, `GET /users/{id}/reputation` | Web mẫu: `app/(public)/nguoi-dung/[userId]/page.tsx` |
 | Xác nhận / sửa / bỏ qua nhãn AI cho bài của mình | `GET /posts/{id}/analysis`, `PATCH .../confirm`, `POST .../reject`, `/retry` | Nhỏ, demo đẹp |
-| Bạn bè: danh sách, lời mời, đồng ý/từ chối, gửi lời mời từ hồ sơ người khác | `/friends`, `/friends/requests…` | |
+| Bạn bè: danh sách, lời mời, đồng ý/từ chối, tìm người, gửi lời mời từ hồ sơ người khác | `GET /friends`, `GET /friends/requests/pending`, `POST /friends/requests?addresseeId=`, `POST /friends/requests/{id}/accept`, `/reject`, `GET /users/search` | Không hiện nút "Kết bạn" với người đã là bạn (lỗi BE, §5.4). Web mẫu: `components/user/FriendButton.tsx`, `app/(public)/nguoi-dung/[userId]/page.tsx` |
 | Trang trung tâm công khai (từ trang bé) | `GET /organizations/{id}`, `/overview` | |
 | Banner trang chủ app | `GET /banners/active` | |
-| Push qua Firebase (tuỳ chọn) | `POST /users/me/push-token` | Cần chốt có làm không (§12) |
+| Push (tuỳ chọn) | `POST /users/me/push-token` | Cần chốt có làm không (§12). BE hiện gửi qua **Expo**, không nhận token Firebase; làm push trên Flutter nghĩa là phải thêm adapter FCM ở BE |
 
 #### Giai đoạn 5 — Đóng băng và tập demo (31/12 → đầu 1/2027)
 
@@ -577,7 +602,7 @@ Tham khảo Web: `components/matching/AdopterProfileForm.tsx`, `components/follo
 **Đã chốt (02/12):** nhóm Flutter **hoàn thiện toàn bộ Giai đoạn 0–4**, không dừng giữa chừng.
 
 - Nếu một giai đoạn trễ, **không bỏ việc** mà dồn sang giai đoạn sau và rút ngắn thời gian đóng băng; báo sớm để chia lại người.
-- Thứ tự làm vẫn giữ như trên, vì phần đầu là phần làm nên khác biệt của đề tài: **sửa lỗi 422 → chuỗi đi cứu → lạc/tìm thấy → độ phù hợp và hỏi thăm → phần hoàn thiện**.
+- Thứ tự làm vẫn giữ như trên, vì phần đầu là phần làm nên khác biệt của đề tài: **sửa 2 lỗi chặn (422 nộp đơn, 400 mở chat) → chuỗi đi cứu → lạc/tìm thấy → độ phù hợp và hỏi thăm → phần hoàn thiện**.
 - Push notification (Giai đoạn 4) vẫn chờ chốt ở [§12](#12-câu-hỏi-còn-mở); các việc khác của Giai đoạn 4 là bắt buộc.
 
 ### 9.4 Mẹo kỹ thuật cho nhóm Flutter
@@ -587,6 +612,8 @@ Tham khảo Web: `components/matching/AdopterProfileForm.tsx`, `components/follo
 - Ảnh: luôn `POST /media/upload/temp` lấy `mediaId`, rồi gửi `mediaIds`/`proofId`; BE tự chuyển ảnh khỏi thư mục tạm.
 - Giờ giấc: BE trả `LocalDateTime` theo giờ Việt Nam, không có múi giờ; khi gửi `lastSeenAt` dùng dạng `yyyy-MM-ddTHH:mm:ss`.
 - Thông báo realtime đã có trong WebSocket (`type: "notification"`), không cần gọi lại liên tục.
+- Giá trị enum phải đúng tên BE (`ConversationType`: `RESCUE | ADOPTION | GENERAL`). BE nhận vài cách viết khác cho một số enum (giới tính, trạng thái thú, mức khẩn… xem `EnumAliases`), nhưng không có alias cho loại hội thoại.
+- Hồ sơ y tế: `POST /pets/{id}/medical-records` bắt buộc đủ `recordType` (`VACCINATION | TREATMENT | SURGERY`), `recordDate` (`yyyy-MM-dd`), `vaccine`, `diagnosis`, `description`.
 
 ---
 
@@ -608,7 +635,7 @@ mongosh "$MONGO_URI" scripts/demo-data/seed-mongo.js
 # 3. Web
 git clone https://github.com/Nartt11/paw-home-ui.git && cd paw-home-ui && git switch dev
 echo "NEXT_PUBLIC_API_URL=http://localhost:8080/api/v1" > .env
-npm install && npm run dev      # http://localhost:3000
+pnpm install && pnpm dev       # http://localhost:3000 (kho có pnpm-lock.yaml)
 
 # 4. Flutter
 git clone https://github.com/Nartt11/paw-home-flutter.git && cd paw-home-flutter
@@ -676,7 +703,63 @@ Mật khẩu chung: `Demo@12345`. Kịch bản từng bước nằm trong `scrip
 
 **Còn mở:**
 
-1. **App có cần push thật không?** Nếu có: cần dự án Firebase và kiểm tra phía gửi của BE; nếu không, thông báo trong app + WebSocket là đủ cho demo.
+1. **App có cần push thật không?** BE hiện chỉ gửi qua Expo Push, Flutter không có token Expo. Nếu cần: tạo dự án Firebase, thêm `firebase_messaging` vào app **và** thêm adapter FCM ở BE (khoảng 1–2 ngày cho cả hai phía). Nếu không: thông báo trong app + WebSocket là đủ cho demo. Với 3 tuần còn lại, gợi ý **không làm push**.
 2. **Bật AI khi demo?** Cần khoá API và model đã chốt; nếu không bật, dữ liệu demo vẫn có sẵn kết quả AI để trình bày.
-3. **Merge Web `feat/fe-features` khi nào?** Nên merge trước khi nhóm Flutter bắt đầu Giai đoạn 1, để hai bên cùng tham khảo một bản.
+3. **Push `dev` của Web lên GitHub khi nào?** `feat/fe-features` đã vào `dev` ngày 09/12 (local). Nên push ngay để nhóm Flutter tham khảo đúng bản trên GitHub.
 4. **Nhóm Flutter có mấy người?** Lộ trình §9 tính cho 1–2 người làm song song; ít hơn thì cần thêm giờ mỗi ngày để kịp đủ phạm vi.
+
+---
+
+## 13. Audit 09/12
+
+Đối chiếu từng con số và khẳng định của bản 02/12 với mã nguồn ba kho, Swagger/controller của BE và BE staging trên Render (tài khoản `demo.user1`).
+
+### 13.1 Cách kiểm
+
+- **BE:** đếm controller, endpoint, migration, phương thức test trong mã; đối chiếu **từng endpoint** nêu trong §9 với controller theo đúng phương thức HTTP; đọc quyền và ràng buộc ở domain service.
+- **Flutter:** so 49 đường dẫn trong `api_endpoints.dart` với route của BE; đọc payload gửi đi; gọi thử trên staging những chỗ nghi ngờ (chỉ gọi những yêu cầu không tạo dữ liệu).
+- **Web:** `tsc`, `eslint`, `next build`; chạy dev server với BE staging và thử các màn bằng trình duyệt.
+- **Tài liệu:** kiểm mọi file được nhắc tới đều tồn tại.
+
+### 13.2 Đúng như bản 02/12
+
+- 189 endpoint REST, Flyway tới V37, dữ liệu demo 47 tài khoản / 62 thú / 83 ca.
+- Mọi endpoint trong kế hoạch Flutter (§9) có thật, đúng phương thức.
+- 49 đường dẫn app Flutter gọi đều còn trong BE; Flutter vẫn dừng ở commit 12/11, 121 file Dart.
+- Lỗi 422 khi nộp đơn cho bé có cảnh báo: app vẫn chưa gửi `acknowledgedWarnings`.
+- Báo ca từ app vẫn không gửi phường/tỉnh, loại ca, đăng kèm bài.
+- Commit BE `04deea3` vẫn chưa push.
+- Mọi file Web và tài liệu được nhắc tới đều tồn tại.
+
+### 13.3 Đã sửa trong tài liệu
+
+| Chỗ | Bản 02/12 | Thực tế 09/12 |
+|---|---|---|
+| §0, §6, §8, cột Web ở §3 | 9 tính năng nằm ở `feat/fe-features`, đánh dấu 🔶 | Đã vào `dev`, cùng 9 commit mới; mọi use case web là ✅. Chưa push |
+| UC-72 (Web) | ✅ | Thực ra **hỏng**: thêm thành viên gửi `email` thay vì `userId`, đổi vai trò dùng `PUT` thay vì `PATCH`. Đã sửa 09/12 |
+| UC-05, UC-41, UC-91, UC-92 (Web) | 🟡 / 🔶 | ✅ sau các commit 09/12 |
+| UC-90, UC-91 (App), §7.1 chat | ✅ | **Mở hội thoại mới lỗi 400** vì app gửi `type: "DIRECT"` |
+| §5.4, §9, §12 về push | "Thêm Firebase vào Flutter" | BE gửi qua **Expo Push**; Flutter dùng Firebase thì BE cũng phải thêm adapter FCM |
+| §7.2 #3 | Web reverse geocode "qua `/locations`" | Web gọi Nominatim lấy tên, rồi khớp với danh mục `/locations/p` để lấy mã |
+| §5.1 | "482 test" | 482 là số ca chạy ngày 02/12; mã có 435 phương thức test (có test tham số hoá). Không chạy lại 09/12 vì máy không bật Docker |
+| §6.3 | Cảnh báo hydration ở `/ho-so-cua-toi` | Không tái hiện được |
+| §6.3 | Issue #29 cần kiểm | Đã được sửa trong mã |
+| §10.1 | `npm install` | Kho Web dùng pnpm |
+
+### 13.4 Phát hiện mới
+
+| Mức | Ở đâu | Vấn đề | Xử lý |
+|---|---|---|---|
+| **Chặn** | Flutter | Mở chat mới gửi `DIRECT` → `400` | §9 Giai đoạn 0 |
+| Vừa | BE | Gửi lời mời kết bạn tới bạn bè làm quan hệ quay về `PENDING` | §5.4; Web đã né |
+| Vừa | Web (đã sửa) | Thêm/đổi vai trò thành viên trung tâm không chạy | Commit `fix(members)` |
+| Vừa | Web (đã sửa) | Hộp thoại sửa thú lặp render vô hạn khi không có ảnh | Commit `fix(pets)` |
+| Vừa | Web (đã sửa) | Hồ sơ y tế thiếu `recordType` mà BE bắt buộc; thêm/sửa/xoá thú không làm mới "Thú của tôi" | Commit `feat(my-pets)` |
+| Thấp | Web (đã sửa) | Hộp thoại sửa thú hiện chữ kỹ thuật "payload cập nhật của pet" | Commit `feat(my-pets)` |
+
+### 13.5 Việc cần người quyết
+
+1. Push 19 commit trên `dev` của Web lên GitHub, rồi đóng issue #20–#37.
+2. Push commit BE `04deea3`.
+3. Sửa lỗi kết bạn ở BE (trả `FRIEND_EXISTS` khi đã là bạn), và cân nhắc alias `DIRECT → GENERAL` cho các APK đã phát.
+4. Chốt câu hỏi push (§12): gợi ý không làm.
