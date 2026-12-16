@@ -66,7 +66,8 @@ public class ScamRuleDetector {
     /** A price near one of these is for a thing or a service, not for a pet. */
     static final Pattern ITEM = words(String.join("|",
             // not "tiêm", "bao" or "tạm": sellers write "đã tiêm", "bao khỏe", "nhà tạm" next to a pet's price
-            "chuong", "tui", "balo", "long van chuyen", "hat", "bao hat", "pate", "cat ve sinh", "ao", "vong co",
+            // "ăn hạt" describes the pet; "bán hạt" (also "... an hat" when folded) sells food
+            "chuong", "tui", "balo", "long van chuyen", "(?<!(?<![a-z])an )hat", "bao hat", "pate", "cat ve sinh", "ao", "vong co",
             "do choi", "dich vu", "cat tia", "spa", "goi kham", "kham", "xet nghiem", "phong kham", "shop"));
 
     static final Pattern DONATION = words(String.join("|",

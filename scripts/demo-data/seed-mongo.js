@@ -130,7 +130,7 @@ const OWN_POSTS = [
     },
 ];
 
-// ── Scam check: posts the API scores on its first backfill after start (about 30 s later) ──
+// ── Scam check: posts the API scores on its first backfill after start (about a minute later) ──
 // No risk is written here: the API computes it, so the admin queue shows real output.
 // author: [kind, n, name]; photo: a seeded photo, or 'reused' for demo.newbie1's copy of Gạo.
 const SCAM_POSTS = [
@@ -138,13 +138,13 @@ const SCAM_POSTS = [
         n: 9101, hours: 5, author: ['newbie', 1, 'Thú Cưng Giá Rẻ'], photo: 'reused', tags: ['adoption'],
         text: 'Cho bé Golden 3 tháng đã tiêm đủ mũi, nhà chuyển đi xa không nuôi được. Bạn nào nhận nuôi chuyển trước phí vận chuyển 500k vào STK 0987654321 Vietcombank, mình gửi xe ship tận nhà trong ngày.',
     },
-    {   // MEDIUM: a price for a pet, moved to Zalo
+    {   // MEDIUM: a price for a pet, contact on Zalo
         n: 9102, hours: 9, author: ['user', 27, USER_NAMES[26]], photo: ['pet-cat', 9], tags: ['adoption'],
         text: 'Pass lại bé mèo Anh lông ngắn 4 tháng giá 3tr5, bé ngoan, ăn hạt tốt. Ai quan tâm kết bạn Zalo 0912345678 mình gửi thêm ảnh nha.',
     },
-    {   // HIGH: donations into a personal account, urgency
+    {   // MEDIUM: donations into a personal account (urgency is for the AI to see)
         n: 9103, hours: 14, author: ['user', 14, USER_NAMES[13]], photo: ['case-dog', 4], tags: ['donation'],
-        text: 'Khẩn cấp!!! Bé cún bị xe tông gãy chân, phòng khám báo cần 5 triệu để mổ ngay tối nay. Mọi người giúp em với, chuyển khoản giúp em vào số tài khoản 0123456789 MB Bank Võ Thanh Tùng, được bao nhiêu hay bấy nhiêu ạ.',
+        text: 'Khẩn cấp!!! Bé cún bị xe tông gãy chân, phòng khám báo viện phí 5 triệu, phải mổ ngay tối nay. Mọi người ủng hộ em với, chuyển khoản vào số tài khoản 0123456789 MB Bank Võ Thanh Tùng, được bao nhiêu hay bấy nhiêu ạ.',
     },
     {   // LOW with the notice: an approved centre raises money for its own vet bills
         n: 9104, hours: 20, author: ['owner', 1, 'Trần Thị Hồng Nhung'], photo: ['case-cat', 6], tags: ['donation'],

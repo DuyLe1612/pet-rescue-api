@@ -96,8 +96,23 @@ public class ScamRiskUseCase implements ScamRiskCommandPort {
         }
     }
 
+    /** Photos hashed per backfill pass; thumbnails of a few KB each. */
+    private static final int PHOTOS_PER_PASS = 100;
+
+    /**
+     * Old photos first: a post is assessed once, so assessing it before the original of its photo is
+     * hashed would miss the reuse for good. Posts wait while photos are left; a new post does not come
+     * through here, it is assessed when it is submitted.
+     */
     @Override
     public int backfill(int limit) {
+        try {
+            if (images.hashMissing(PHOTOS_PER_PASS) == PHOTOS_PER_PASS) {
+                return 0;
+            }
+        } catch (RuntimeException e) {
+            log.warn("Hashing photos failed, posts are assessed without them: {}", e.getMessage());
+        }
         int done = 0;
         for (UUID postId : store.findUnassessed(limit)) {
             try {
@@ -106,11 +121,6 @@ public class ScamRiskUseCase implements ScamRiskCommandPort {
             } catch (RuntimeException e) {
                 log.warn("Scam assessment of post {} failed: {}", postId, e.getMessage());
             }
-        }
-        try {
-            images.hashMissing(limit);
-        } catch (RuntimeException e) {
-            log.warn("Hashing photos failed: {}", e.getMessage());
         }
         return done;
     }

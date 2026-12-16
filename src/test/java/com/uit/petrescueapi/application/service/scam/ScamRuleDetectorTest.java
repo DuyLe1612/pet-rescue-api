@@ -20,6 +20,12 @@ class ScamRuleDetectorTest {
         return detector.detect(text).stream().map(ScamSignal::type).collect(Collectors.toSet());
     }
 
+    @Test
+    void whatThePetEatsIsNotWhatIsSold() {
+        assertThat(types("Pass lại bé mèo 4 tháng giá 3tr5, bé ngoan, ăn hạt tốt.")).contains(PET_PRICE);
+        assertThat(types("Mình bán hạt cho mèo giá 120k, còn hạn dùng lâu.")).doesNotContain(PET_PRICE);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
             "STK 0071 0012 34567 Vietcombank, chủ tk Nguyễn Văn A",
