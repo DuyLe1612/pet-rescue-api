@@ -1,6 +1,7 @@
 package com.uit.petrescueapi.domain.service;
 
 import com.uit.petrescueapi.domain.entity.AdoptionApplication;
+import com.uit.petrescueapi.domain.event.MediaPromotionRequestedEvent;
 import com.uit.petrescueapi.domain.exception.BusinessException;
 import com.uit.petrescueapi.domain.exception.ConflictException;
 import com.uit.petrescueapi.domain.exception.ForbiddenException;
@@ -19,6 +20,7 @@ import com.uit.petrescueapi.domain.valueobject.NotificationType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +31,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,6 +56,7 @@ public class FollowupDomainService {
     private final AccessControlDomainService accessControl;
     private final NotificationDomainService notifications;
     private final PetDomainService pets;
+    private final ApplicationEventPublisher events;
 
     private final SecureRandom random = new SecureRandom();
 
@@ -143,21 +147,29 @@ public class FollowupDomainService {
         return row;
     }
 
-    public Row respondWithToken(String token, FollowupAnswers answers) {
-        Row row = repository.findByTokenHash(hash(token)).orElseThrow(FollowupDomainService::invalidLink);
-        return record(row, answers);
+    /** A photo sent with an answer, as the media store knows it. */
+    public record Photo(UUID mediaId, UUID uploaderId, boolean temporary) {
     }
 
-    public Row respond(UUID followupId, UUID userId, FollowupAnswers answers) {
+    public Row respondWithToken(String token, FollowupAnswers answers, List<Photo> photos) {
+        Row row = repository.findByTokenHash(hash(token)).orElseThrow(FollowupDomainService::invalidLink);
+        return record(row, answers, photos);
+    }
+
+    public Row respond(UUID followupId, UUID userId, FollowupAnswers answers, List<Photo> photos) {
         Row row = repository.findById(followupId).orElseThrow(() -> new ResourceNotFoundException("Follow-up", "id", followupId));
         if (!row.adopterId().equals(userId)) {
             throw new ResourceNotFoundException("Follow-up", "id", followupId);
         }
-        return record(row, answers);
+        return record(row, answers, photos);
     }
 
-    private Row record(Row row, FollowupAnswers answers) {
+    private Row record(Row row, FollowupAnswers answers, List<Photo> photos) {
         requireOpen(row);
+        // Photos are evidence of how the pet lives, so they must be the adopter's own, whichever way they answer.
+        if (photos.stream().anyMatch(photo -> !row.adopterId().equals(photo.uploaderId()))) {
+            throw new ForbiddenException("You can only send your own photos");
+        }
         FollowupRules.Assessment assessment = FollowupRules.assess(answers);
         Map<String, Object> stored = new LinkedHashMap<>();
         stored.put("stillHasPet", answers.stillHasPet());
@@ -171,6 +183,9 @@ public class FollowupDomainService {
         if (!repository.recordAnswers(row.followupId(), stored, answers.stillHasPet(), assessment.severity().name(), LocalDateTime.now())) {
             throw invalidLink();
         }
+        repository.savePhotos(row.followupId(), photos.stream().map(Photo::mediaId).toList());
+        photos.stream().filter(Photo::temporary).forEach(photo -> events.publishEvent(
+                new MediaPromotionRequestedEvent(photo.mediaId(), "adoptions/" + row.applicationId() + "/followups")));
         if (assessment.severity() != FollowupSeverity.GREEN) {
             raise(row, assessment.severity(), assessment.reasons());
         }
@@ -190,15 +205,37 @@ public class FollowupDomainService {
 
     // ── Reading ─────────────────────────────────────
 
-    /** The adopter, the organization that handed the pet over, and admins; nobody else. */
+    /** A milestone with its photos (public ids) and the work its answer made, if any. */
+    public record Entry(Row row, List<String> photos, AlertRow alert) {
+    }
+
     @Transactional(readOnly = true)
-    public List<Row> timeline(UUID applicationId, UUID viewerId) {
+    public List<Entry> timeline(UUID applicationId, UUID viewerId) {
+        requireReader(applicationId, viewerId);
+        Map<UUID, List<String>> photos = repository.findPhotos(applicationId);
+        Map<UUID, AlertRow> alerts = new HashMap<>();
+        for (AlertRow alert : repository.findAlertsByApplication(applicationId)) {
+            if (alert.followupId() != null) alerts.put(alert.followupId(), alert);
+        }
+        return repository.findByApplication(applicationId).stream()
+                .map(row -> new Entry(row, photos.getOrDefault(row.followupId(), List.of()), alerts.get(row.followupId())))
+                .toList();
+    }
+
+    /** Support and return requests the adopter sent on their own, newest first. */
+    @Transactional(readOnly = true)
+    public List<AlertRow> requests(UUID applicationId, UUID viewerId) {
+        requireReader(applicationId, viewerId);
+        return repository.findAlertsByApplication(applicationId).stream().filter(alert -> alert.followupId() == null).toList().reversed();
+    }
+
+    /** The adopter, the organization that handed the pet over, and admins; nobody else. */
+    private void requireReader(UUID applicationId, UUID viewerId) {
         var app = applications.findById(applicationId).orElseThrow(() -> new ResourceNotFoundException("Adoption application", "id", applicationId));
         boolean adopter = app.getApplicantId().equals(viewerId);
         if (!adopter && !accessControl.isAdmin(viewerId) && !repository.isOrganizationHandler(app.getOrganizationId(), viewerId)) {
             throw new ForbiddenException("You cannot read the follow-up of this adoption");
         }
-        return repository.findByApplication(applicationId);
     }
 
     // ── The adopter asks for help, or can no longer keep the pet ──

@@ -11,6 +11,7 @@ import com.uit.petrescueapi.application.dto.followup.FollowupDto;
 import com.uit.petrescueapi.application.dto.followup.UpdateFollowupAlertRequestDto;
 import com.uit.petrescueapi.application.dto.followup.FollowupFormDto;
 import com.uit.petrescueapi.application.dto.followup.FollowupRespondRequestDto;
+import com.uit.petrescueapi.application.dto.followup.FollowupSentRequestDto;
 import com.uit.petrescueapi.application.port.command.FollowupCommandPort;
 import com.uit.petrescueapi.application.port.query.FollowupQueryPort;
 import com.uit.petrescueapi.presentation.dto.ApiResponse;
@@ -131,8 +132,15 @@ public class FollowupController {
 
     @GetMapping("/adoptions/{id}/followups")
     @Operation(summary = "Timeline of follow-up for an adoption",
-            description = "The adopter, the organization that handed the pet over, and admins.")
+            description = "Answers, photos and what the organization did about them. The adopter, the organization that handed the pet over, and admins.")
     public ResponseEntity<ApiResponse<List<FollowupDto>>> timeline(@PathVariable UUID id, Authentication authentication) {
         return ResponseEntity.ok(ApiResponse.ok(queryPort.timeline(id, UUID.fromString(authentication.getName()))));
+    }
+
+    @GetMapping("/adoptions/{id}/followup-requests")
+    @Operation(summary = "Support and return requests the adopter sent",
+            description = "Newest first, with how far the organization got. Same readers as the timeline.")
+    public ResponseEntity<ApiResponse<List<FollowupSentRequestDto>>> requests(@PathVariable UUID id, Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.ok(queryPort.requests(id, UUID.fromString(authentication.getName()))));
     }
 }

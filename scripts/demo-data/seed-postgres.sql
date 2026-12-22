@@ -675,10 +675,12 @@ WHERE NOT EXISTS (SELECT 1 FROM pet_ownerships w WHERE w.pet_id = v.pet_id AND w
 INSERT INTO adoption_followups (followup_id, application_id, pet_id, adopter_id, organization_id, milestone, status, due_at,
                                 sent_at, responded_at, expires_at, answers, still_has_pet, severity, created_at)
 SELECT pg_temp.did('followup', f.n), pg_temp.did('application', f.app_n), pg_temp.did('pet', f.pet_n),
-       pg_temp.did('user', f.user_n), pg_temp.did('org', 1), f.milestone, f.status, f.due,
-       CASE WHEN f.status IN ('SENT', 'RESPONDED') THEN f.due END,
+       pg_temp.did('user', f.user_n),
+       (SELECT a.organization_id FROM adoption_applications a WHERE a.application_id = pg_temp.did('application', f.app_n)),
+       f.milestone, f.status, f.due,
+       CASE WHEN f.status IN ('SENT', 'RESPONDED', 'EXPIRED') THEN f.due END,
        CASE WHEN f.status = 'RESPONDED' THEN f.due + interval '5 hours' END,
-       CASE WHEN f.status = 'SENT' THEN now() + interval '6 days' END,
+       CASE f.status WHEN 'SENT' THEN now() + interval '6 days' WHEN 'EXPIRED' THEN f.due + interval '14 days' END,
        f.answers::jsonb,
        CASE WHEN f.answers IS NOT NULL THEN TRUE END,
        f.severity,
@@ -689,6 +691,16 @@ FROM (VALUES
     (9002, 9007, 1, 1, 'WEEK_2',  'SENT',      now() - interval '2 days',  NULL, NULL),
     (9003, 9007, 1, 1, 'MONTH_3', 'SCHEDULED', now() + interval '74 days', NULL, NULL),
     (9004, 9007, 1, 1, 'MONTH_6', 'SCHEDULED', now() + interval '164 days', NULL, NULL),
+    -- user1 and pet 60, adopted 179 days ago: three check-ins answered, a worry at week 2 the centre settled
+    (9010, 60, 60, 1, 'DAY_2',   'RESPONDED', now() - interval '177 days', '{"stillHasPet":true,"wellbeing":"NORMAL","fear":"SOME","incident":"NONE","support":"NONE","note":"Bé trốn gầm giường ngày đầu, tối thứ hai đã chịu ra ăn."}', 'GREEN'),
+    (9011, 60, 60, 1, 'WEEK_2',  'RESPONDED', now() - interval '165 days', '{"stillHasPet":true,"wellbeing":"WORRIED","fear":"NONE","incident":"NONE","support":"NONE","note":"Bé đi phân lỏng hai hôm nay, vẫn ăn và chơi bình thường."}', 'YELLOW'),
+    (9012, 60, 60, 1, 'MONTH_3', 'RESPONDED', now() - interval '89 days', '{"stillHasPet":true,"wellbeing":"NORMAL","fear":"NONE","incident":"NONE","support":"NONE","note":"Bé tăng 6 lạng, đã tiêm nhắc và quen với cả nhà."}', 'GREEN'),
+    (9013, 60, 60, 1, 'MONTH_6', 'SCHEDULED', now() + interval '1 day', NULL, NULL),
+    -- user1 and pet 30, adopted 89 days ago: one answered, one missed
+    (9014, 30, 30, 1, 'DAY_2',   'RESPONDED', now() - interval '87 days', '{"stillHasPet":true,"wellbeing":"NORMAL","fear":"NONE","incident":"NONE","support":"NONE","note":"Bé dạn người, tối ngủ cùng cả nhà."}', 'GREEN'),
+    (9015, 30, 30, 1, 'WEEK_2',  'EXPIRED',   now() - interval '75 days', NULL, NULL),
+    (9016, 30, 30, 1, 'MONTH_3', 'SCHEDULED', now() + interval '1 day', NULL, NULL),
+    (9017, 30, 30, 1, 'MONTH_6', 'SCHEDULED', now() + interval '91 days', NULL, NULL),
     -- user6 and pet 49: worried on day 2, thinking of giving the pet back at week 2
     (9005, 9008, 49, 6, 'DAY_2',  'RESPONDED', now() - interval '18 days', '{"stillHasPet":true,"wellbeing":"WORRIED","fear":"MUCH","incident":"NONE","support":"ADVICE","note":"Bé tru cả đêm, không chịu ăn."}', 'YELLOW'),
     (9006, 9008, 49, 6, 'WEEK_2', 'RESPONDED', now() - interval '6 days',  '{"stillHasPet":true,"wellbeing":"WORRIED","fear":"MUCH","incident":"NO_INJURY","support":"CONSIDERING_RETURN","note":"Bé gầm gừ với con nhỏ, nhà mình đang cân nhắc trả bé."}', 'RED'),
@@ -697,6 +709,30 @@ FROM (VALUES
     (9008, 9009, 7, 7, 'DAY_2',   'RESPONDED', now() - interval '38 days', '{"stillHasPet":true,"wellbeing":"ALARMING","fear":"MUCH","incident":"INJURY","support":"NONE","note":"Bé bị nhốt ngoài ban công."}', 'RED'),
     (9009, 9009, 7, 7, 'WEEK_2',  'CANCELLED', now() - interval '26 days', NULL, NULL)
 ) AS f(n, app_n, pet_n, user_n, milestone, status, due, answers, severity)
+ON CONFLICT DO NOTHING;
+
+-- Photos sent with the answers: other crops of the pet's own photo, so each shows the right animal.
+CREATE TEMP TABLE demo_checkin_photo ON COMMIT DROP AS
+SELECT pg_temp.did('checkin-photo', v.followup_n * 10 + v.position) AS media_id, pg_temp.did('followup', v.followup_n) AS followup_id,
+       v.position, pg_temp.did('user', v.user_n) AS uploader_id,
+       'https://images.unsplash.com/photo-' || f.photo_id || v.crop || '&q=80&auto=format&fit=crop' AS public_id
+FROM (VALUES
+    (9001, 0, 1, 1,  '?w=900&h=900'),
+    (9005, 0, 6, 49, '?w=900&h=900'),
+    (9006, 0, 6, 49, '?w=900&h=1100&crop=top'),
+    (9010, 0, 1, 60, '?w=900&h=900'),
+    (9011, 0, 1, 60, '?w=900&h=1100&crop=top'),
+    (9012, 0, 1, 60, '?w=1000&h=750'),
+    (9012, 1, 1, 60, '?w=900&h=900&crop=bottom'),
+    (9014, 0, 1, 30, '?w=900&h=900')
+) AS v(followup_n, position, user_n, pet_n, crop)
+JOIN demo_pet d ON d.n = v.pet_n
+JOIN demo_photo f ON f.kind = d.photo_kind AND f.idx = d.photo_idx;
+INSERT INTO media_files (media_id, uploader_id, public_id, resource_type, format, status, folder, created_at)
+SELECT media_id, uploader_id, public_id, 'image', 'jpg', 'PERMANENT', 'demo', now() FROM demo_checkin_photo
+ON CONFLICT DO NOTHING;
+INSERT INTO adoption_followup_media (followup_id, media_id, position)
+SELECT followup_id, media_id, position FROM demo_checkin_photo
 ON CONFLICT DO NOTHING;
 
 INSERT INTO followup_alerts (alert_id, followup_id, application_id, organization_id, severity, reason_codes, status,
@@ -709,7 +745,10 @@ VALUES
      'Đã gọi điện hướng dẫn cho bé ăn pate trộn cơm.', now() - interval '18 days'),
     (pg_temp.did('alert', 9003), pg_temp.did('followup', 9008), pg_temp.did('application', 9009), pg_temp.did('org', 1),
      'RED', 'BITE_INJURY,PET_HEALTH', 'RESOLVED', pg_temp.did('owner', 1), now() - interval '37 days', now() - interval '10 days',
-     'RECLAIMED', 'Đã đến nhà kiểm tra và thu hồi bé.', now() - interval '38 days')
+     'RETURNED', 'Đã đến nhà kiểm tra và thu hồi bé.', now() - interval '38 days'),
+    (pg_temp.did('alert', 9004), pg_temp.did('followup', 9011), pg_temp.did('application', 60), pg_temp.did('org', 7),
+     'YELLOW', 'PET_HEALTH_WORRIED', 'RESOLVED', pg_temp.did('staff', 7), now() - interval '164 days', now() - interval '162 days',
+     'ADVISED', 'Đã gọi, đổi hạt từ từ trong 7 ngày. Gọi lại sau hai hôm bé đã ổn.', now() - interval '165 days')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO reclaim_logs (reclaim_id, application_id, pet_id, organization_id, user_id, reclaimed_by, reason, proof_id,
@@ -892,7 +931,7 @@ VALUES
      jsonb_build_object('caseId', pg_temp.did('case', 9002), 'suggestionId', pg_temp.did('match', 9001)), now() - interval '20 hours'),
     (pg_temp.did('notification', 9003), pg_temp.did('user', 1), 'FOLLOWUP_DUE',
      'Bé Lu thế nào sau hai tuần?', 'Trạm Mái Ấm Sài Gòn muốn hỏi thăm bé.',
-     jsonb_build_object('followupId', pg_temp.did('followup', 9002)), now() - interval '2 days'),
+     jsonb_build_object('followupId', pg_temp.did('followup', 9002), 'applicationId', pg_temp.did('application', 9007)), now() - interval '2 days'),
     (pg_temp.did('notification', 9004), pg_temp.did('user', 1), 'RESCUE_CASE_UPDATED',
      'Ca R-D0030 có cập nhật', 'Người cứu đã bế được bé và đang chở đi khám.',
      jsonb_build_object('caseId', pg_temp.did('case', 30)), now() - interval '30 minutes'),

@@ -733,6 +733,103 @@ class QueryBehaviorIntegrationTest {
         return followup;
     }
 
+    private UUID photo(UUID uploader, String publicId) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO media_files (media_id, uploader_id, public_id, resource_type, status) VALUES (?, ?, ?, 'image', 'PERMANENT')",
+                id, uploader, publicId);
+        return id;
+    }
+
+    @Test
+    void theAdopterLooksBackAtAnswersPhotosAndWhatTheOrganizationDidWithThem() throws Exception {
+        UUID shelter = organizationCreatedAt(LocalDateTime.now(), "ACTIVE");
+        UUID staff = member(shelter, "STAFF");
+        UUID adopter = person();
+        UUID application = adoptedApplication(shelter, adopter);
+        UUID second = photo(adopter, "followup-b-" + application);
+        UUID first = photo(adopter, "followup-a-" + application);
+        answered(application, adopter, "DAY_2",
+                "{\"stillHasPet\":true,\"wellbeing\":\"WORRIED\",\"fear\":\"NONE\",\"incident\":\"NONE\",\"support\":\"NONE\",\"mediaIds\":[\""
+                        + first + "\",\"" + second + "\"]}");
+        String url = "/api/v1/adoptions/" + application + "/followups";
+
+        // in the order they were sent; the organization reads the same evidence
+        for (UUID reader : List.of(adopter, staff)) {
+            call(get(url), reader).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].answers.wellbeing").value("WORRIED"))
+                    .andExpect(jsonPath("$.data[0].photoUrls", hasSize(2)))
+                    .andExpect(jsonPath("$.data[0].photoUrls[0]").value("https://cdn.test/followup-a-" + application))
+                    .andExpect(jsonPath("$.data[0].handling.status").value("OPEN"))
+                    .andExpect(jsonPath("$.data[1].photoUrls", hasSize(0)))
+                    .andExpect(jsonPath("$.data[1].handling").doesNotExist());
+        }
+
+        // the work names the person to call and the check-in it came from
+        call(get("/api/v1/organizations/me/followup-alerts"), staff)
+                .andExpect(jsonPath("$.data[0].milestone").value("DAY_2"))
+                .andExpect(jsonPath("$.data[0].adopterId").value(adopter.toString()))
+                .andExpect(jsonPath("$.data[0].adopterName").isNotEmpty());
+        UUID alert = jdbc.queryForObject("SELECT alert_id FROM followup_alerts WHERE application_id = ?", UUID.class, application);
+        call(patch("/api/v1/followup-alerts/" + alert), staff, "{\"status\":\"RESOLVED\",\"resolution\":\"ADVISED\",\"note\":\"nội bộ\"}")
+                .andExpect(status().isOk());
+
+        String body = call(get(url), adopter).andExpect(jsonPath("$.data[0].handling.status").value("RESOLVED"))
+                .andExpect(jsonPath("$.data[0].handling.resolution").value("ADVISED"))
+                .andExpect(jsonPath("$.data[0].handling.resolvedAt").isNotEmpty())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(body).as("staff notes stay with the organization").doesNotContain("nội bộ");
+    }
+
+    @Test
+    void aCheckInTakesOnlyTheAdoptersOwnPhotosAndAtMostFive() throws Exception {
+        UUID shelter = organizationCreatedAt(LocalDateTime.now(), "ACTIVE");
+        UUID adopter = person();
+        UUID application = adoptedApplication(shelter, adopter);
+        makeDue(application, "DAY_2");
+        var sent = followupCommands.dispatchDue(20);
+        UUID followup = sent.get(0).followup().followupId();
+        String fine = ANSWERS_FINE.substring(0, ANSWERS_FINE.length() - 1);
+        String answers = "/api/v1/followups/" + followup + "/answers";
+
+        UUID stranger = photo(person(), "stranger-" + application);
+        call(post(answers), adopter, fine + ",\"mediaIds\":[\"" + stranger + "\"]}").andExpect(status().isForbidden());
+        // the emailed link needs no sign-in, so it must not be a way around the same rule
+        mvc.perform(post("/api/v1/followups/respond").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + sent.get(0).token() + "\",\"answers\":" + fine + ",\"mediaIds\":[\"" + stranger + "\"]}}"))
+                .andExpect(status().isForbidden());
+        String six = java.util.stream.Stream.generate(UUID::randomUUID).limit(6).map(id -> "\"" + id + "\"").collect(java.util.stream.Collectors.joining(","));
+        call(post(answers), adopter, fine + ",\"mediaIds\":[" + six + "]}").andExpect(status().isBadRequest());
+
+        // a refused photo leaves the check-in open, so it can still be answered
+        call(post(answers), adopter, ANSWERS_FINE).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM adoption_followup_media WHERE followup_id = ?", Integer.class, followup)).isZero();
+    }
+
+    @Test
+    void theAdopterSeesTheRequestsTheySentAndTheirWordsSurviveTheStaffNote() throws Exception {
+        UUID shelter = organizationCreatedAt(LocalDateTime.now(), "ACTIVE");
+        UUID staff = member(shelter, "STAFF");
+        UUID adopter = person();
+        UUID application = adoptedApplication(shelter, adopter);
+        String url = "/api/v1/adoptions/" + application + "/followup-requests";
+        call(get(url), adopter).andExpect(status().isOk()).andExpect(jsonPath("$.data", hasSize(0)));
+
+        call(post("/api/v1/adoptions/" + application + "/support-request"), adopter, "{\"note\":\"Bé bỏ ăn\"}").andExpect(status().isOk());
+        UUID alert = jdbc.queryForObject("SELECT alert_id FROM followup_alerts WHERE application_id = ?", UUID.class, application);
+        call(patch("/api/v1/followup-alerts/" + alert), staff, "{\"status\":\"IN_PROGRESS\",\"note\":\"nội bộ\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.adopterNote").value("Bé bỏ ăn"))
+                .andExpect(jsonPath("$.data.note").value("nội bộ"));
+
+        String body = call(get(url), adopter).andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].reasons[0]").value("SUPPORT_REQUESTED"))
+                .andExpect(jsonPath("$.data[0].note").value("Bé bỏ ăn"))
+                .andExpect(jsonPath("$.data[0].handling.status").value("IN_PROGRESS"))
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(body).doesNotContain("nội bộ");
+        call(get(url), staff).andExpect(status().isOk());
+        call(get(url), person()).andExpect(status().isForbidden());
+    }
+
     @Test
     void worryingAnswersBecomeWorkForTheOrganizationAndOnlyRedOnesNotifyStaffAtOnce() throws Exception {
         UUID shelter = organizationCreatedAt(LocalDateTime.now(), "ACTIVE");

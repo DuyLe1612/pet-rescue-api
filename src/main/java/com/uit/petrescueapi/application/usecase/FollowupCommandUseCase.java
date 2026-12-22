@@ -9,20 +9,25 @@ import com.uit.petrescueapi.application.dto.followup.SupportRequestDto;
 import com.uit.petrescueapi.application.dto.followup.FollowupRespondRequestDto;
 import com.uit.petrescueapi.application.dto.followup.UpdateFollowupAlertRequestDto;
 import com.uit.petrescueapi.application.port.command.FollowupCommandPort;
+import com.uit.petrescueapi.application.port.query.MediaQueryPort;
+import com.uit.petrescueapi.application.dto.media.MediaFileResponseDto;
+import com.uit.petrescueapi.domain.exception.BusinessException;
 import com.uit.petrescueapi.domain.service.FollowupDomainService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Thin: the transaction and the rules live in the domain service. */
+/** Thin: looks the photos up here; the transaction and the rules live in the domain service. */
 @Service
 @RequiredArgsConstructor
 public class FollowupCommandUseCase implements FollowupCommandPort {
 
     private final FollowupDomainService followups;
+    private final MediaQueryPort media;
 
     @Override
     public List<FollowupDomainService.Delivery> dispatchDue(int limit) {
@@ -41,7 +46,7 @@ public class FollowupCommandUseCase implements FollowupCommandPort {
 
     @Override
     public void respondWithToken(FollowupRespondRequestDto request) {
-        followups.respondWithToken(request.token(), request.answers().toDomain());
+        followups.respondWithToken(request.token(), request.answers().toDomain(), photos(request.answers()));
     }
 
     @Override
@@ -72,6 +77,19 @@ public class FollowupCommandUseCase implements FollowupCommandPort {
 
     @Override
     public void respond(UUID followupId, UUID userId, FollowupAnswersRequestDto answers) {
-        followups.respond(followupId, userId, answers.toDomain());
+        followups.respond(followupId, userId, answers.toDomain(), photos(answers));
+    }
+
+    private List<FollowupDomainService.Photo> photos(FollowupAnswersRequestDto answers) {
+        if (answers.mediaIds() == null) {
+            return List.of();
+        }
+        return answers.mediaIds().stream().filter(Objects::nonNull).distinct().map(id -> {
+            MediaFileResponseDto file = media.findById(id);
+            if (file == null) {
+                throw new BusinessException("Media not found: " + id);
+            }
+            return new FollowupDomainService.Photo(id, file.getUploaderId(), "TEMP".equals(file.getStatus()));
+        }).toList();
     }
 }
