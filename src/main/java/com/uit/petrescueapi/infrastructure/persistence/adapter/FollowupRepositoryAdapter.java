@@ -16,6 +16,8 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -151,6 +153,29 @@ public class FollowupRepositoryAdapter implements FollowupRepository {
     }
 
     @Override
+    public void savePhotos(UUID followupId, List<UUID> mediaIds) {
+        for (int i = 0; i < mediaIds.size(); i++) {
+            jdbc.update("INSERT INTO adoption_followup_media (followup_id, media_id, position) VALUES (:id, :media, :position)",
+                    new MapSqlParameterSource("id", followupId).addValue("media", mediaIds.get(i)).addValue("position", i));
+        }
+    }
+
+    @Override
+    public Map<UUID, List<String>> findPhotos(UUID applicationId) {
+        Map<UUID, List<String>> photos = new HashMap<>();
+        jdbc.query("""
+                SELECT fm.followup_id, mf.public_id
+                FROM adoption_followup_media fm
+                JOIN adoption_followups f ON f.followup_id = fm.followup_id
+                JOIN media_files mf ON mf.media_id = fm.media_id
+                WHERE f.application_id = :app ORDER BY fm.position
+                """, new MapSqlParameterSource("app", applicationId), rs -> {
+            photos.computeIfAbsent(rs.getObject("followup_id", UUID.class), id -> new ArrayList<>()).add(rs.getString("public_id"));
+        });
+        return photos;
+    }
+
+    @Override
     public List<Row> claimReminders(LocalDateTime now, LocalDateTime sentBefore) {
         List<UUID> ids = jdbc.queryForList("""
                 UPDATE adoption_followups SET reminded_at = :now
@@ -180,10 +205,13 @@ public class FollowupRepositoryAdapter implements FollowupRepository {
 
     private static final String ALERT_SELECT = """
             SELECT a.alert_id, a.followup_id, a.application_id, ap.pet_id, p.name AS pet_name, a.organization_id, a.severity,
-                   a.reason_codes, a.status, a.assigned_to, a.first_action_at, a.resolved_at, a.resolution, a.note, a.created_at
+                   a.reason_codes, a.status, a.assigned_to, a.first_action_at, a.resolved_at, a.resolution, a.note, a.created_at,
+                   f.milestone, ap.applicant_id, COALESCE(NULLIF(u.full_name, ''), u.username) AS adopter_name, a.adopter_note
             FROM followup_alerts a
             JOIN adoption_applications ap ON ap.application_id = a.application_id
             JOIN pets p ON p.pet_id = ap.pet_id
+            JOIN users u ON u.user_id = ap.applicant_id
+            LEFT JOIN adoption_followups f ON f.followup_id = a.followup_id
             """;
 
     private final RowMapper<AlertRow> alertRows = (rs, i) -> new AlertRow(
@@ -192,14 +220,15 @@ public class FollowupRepositoryAdapter implements FollowupRepository {
             rs.getObject("organization_id", UUID.class), rs.getString("severity"),
             List.of(rs.getString("reason_codes").split(",")), rs.getString("status"),
             rs.getObject("assigned_to", UUID.class), time(rs, "first_action_at"), time(rs, "resolved_at"),
-            rs.getString("resolution"), rs.getString("note"), time(rs, "created_at"));
+            rs.getString("resolution"), rs.getString("note"), time(rs, "created_at"), rs.getString("milestone"),
+            rs.getObject("applicant_id", UUID.class), rs.getString("adopter_name"), rs.getString("adopter_note"));
 
     @Override
     public UUID createAlert(UUID followupId, UUID applicationId, UUID organizationId, String severity, List<String> reasons, String note) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO followup_alerts (alert_id, followup_id, application_id, organization_id, severity, reason_codes, note)
-                VALUES (:id, :followup, :app, :org, :severity, :reasons, :note)
+                INSERT INTO followup_alerts (alert_id, followup_id, application_id, organization_id, severity, reason_codes, note, adopter_note)
+                VALUES (:id, :followup, :app, :org, :severity, :reasons, :note, :note)
                 """, new MapSqlParameterSource("id", id).addValue("followup", followupId).addValue("app", applicationId)
                 .addValue("org", organizationId).addValue("severity", severity).addValue("reasons", String.join(",", reasons))
                 .addValue("note", note));
@@ -279,6 +308,12 @@ public class FollowupRepositoryAdapter implements FollowupRepository {
     public Optional<AlertRow> findAlert(UUID alertId) {
         return jdbc.query(ALERT_SELECT + " WHERE a.alert_id = :id", new MapSqlParameterSource("id", alertId), alertRows)
                 .stream().findFirst();
+    }
+
+    @Override
+    public List<AlertRow> findAlertsByApplication(UUID applicationId) {
+        return jdbc.query(ALERT_SELECT + " WHERE a.application_id = :app ORDER BY a.created_at",
+                new MapSqlParameterSource("app", applicationId), alertRows);
     }
 
     @Override

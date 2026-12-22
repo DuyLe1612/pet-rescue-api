@@ -22,7 +22,8 @@ public interface FollowupRepository {
     /** Work for the organization: one row per worrying answer, support request or return request. */
     record AlertRow(UUID alertId, UUID followupId, UUID applicationId, UUID petId, String petName, UUID organizationId,
                     String severity, List<String> reasons, String status, UUID assignedTo, LocalDateTime firstActionAt,
-                    LocalDateTime resolvedAt, String resolution, String note, LocalDateTime createdAt) {
+                    LocalDateTime resolvedAt, String resolution, String note, LocalDateTime createdAt,
+                    String milestone, UUID adopterId, String adopterName, String adopterNote) {
     }
 
     /** Records the completion time and creates one row per milestone; repeating it adds nothing. */
@@ -48,6 +49,12 @@ public interface FollowupRepository {
 
     /** Stores the answers only while the milestone is still open (sent and not expired); false otherwise. */
     boolean recordAnswers(UUID followupId, Map<String, Object> answers, Boolean stillHasPet, String severity, LocalDateTime now);
+
+    /** Attaches photos to an answer, in the given order. */
+    void savePhotos(UUID followupId, List<UUID> mediaIds);
+
+    /** Public ids of the photos of each check-in of the application, in the order they were sent. */
+    Map<UUID, List<String>> findPhotos(UUID applicationId);
 
     /** Marks sent-but-unanswered milestones as reminded and returns them. */
     List<Row> claimReminders(LocalDateTime now, LocalDateTime sentBefore);
@@ -86,6 +93,9 @@ public interface FollowupRepository {
     List<AlertRow> findAlerts(UUID organizationId, String status, int limit);
 
     Optional<AlertRow> findAlert(UUID alertId);
+
+    /** Every alert of one adoption, oldest first. */
+    List<AlertRow> findAlertsByApplication(UUID applicationId);
 
     void updateAlert(UUID alertId, String status, UUID assignedTo, String note, String resolution, LocalDateTime now);
 

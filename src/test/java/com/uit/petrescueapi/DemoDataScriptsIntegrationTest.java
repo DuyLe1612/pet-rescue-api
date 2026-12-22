@@ -129,6 +129,9 @@ class DemoDataScriptsIntegrationTest {
         assertThat(count("SELECT COUNT(*) FROM adopter_profiles WHERE user_id = " + id("user", 1))).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM pets_current_owner WHERE owner_id = " + id("user", 1))).isGreaterThanOrEqualTo(3);
         assertThat(count("SELECT COUNT(*) FROM adoption_followups WHERE adopter_id = " + id("user", 1) + " AND status = 'SENT'")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM adoption_followups f WHERE f.status = 'RESPONDED' AND f.adopter_id = " + id("user", 1)
+                + " AND EXISTS (SELECT 1 FROM adoption_followup_media m WHERE m.followup_id = f.followup_id)"))
+                .as("every answered check-in shows its photos").isEqualTo(5);
         assertThat(count("SELECT COUNT(*) FROM case_match_suggestions WHERE status = 'PENDING' AND lost_case_id IN "
                 + "(SELECT case_id FROM rescue_cases WHERE case_type = 'LOST' AND reported_by = " + id("user", 1) + ")")).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM rescue_case_completions c JOIN rescue_cases r ON r.case_id = c.case_id "
@@ -289,7 +292,7 @@ class DemoDataScriptsIntegrationTest {
         assertThat(count("SELECT COUNT(*) FROM users WHERE user_id = '" + real + "'")).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM rescue_cases WHERE case_code = 'R-0001'")).as("a demo user's case goes too").isZero();
         assertThat(count("SELECT COUNT(*) FROM pets WHERE pet_code = 'P-0001' AND rescue_case_id IS NULL")).as("the real pet stays").isEqualTo(1);
-        for (String table : new String[] {"adopter_profiles", "pet_traits", "adoption_followups", "followup_alerts", "rescue_case_flags", "rescue_case_triage", "case_match_suggestions", "banners"}) {
+        for (String table : new String[] {"adopter_profiles", "pet_traits", "adoption_followups", "adoption_followup_media", "followup_alerts", "rescue_case_flags", "rescue_case_triage", "case_match_suggestions", "banners"}) {
             assertThat(count("SELECT COUNT(*) FROM " + table)).as(table).isZero();
         }
     }

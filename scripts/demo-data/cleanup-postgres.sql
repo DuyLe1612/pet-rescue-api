@@ -50,6 +50,8 @@ DELETE FROM case_match_suggestions WHERE lost_case_id IN (SELECT case_id FROM go
 
 -- After adoption: alerts point at check-ins, both at the application.
 DELETE FROM followup_alerts WHERE application_id IN (SELECT application_id FROM gone_apps);
+DELETE FROM adoption_followup_media WHERE media_id IN (SELECT media_id FROM gone_media)
+    OR followup_id IN (SELECT followup_id FROM adoption_followups WHERE application_id IN (SELECT application_id FROM gone_apps));
 DELETE FROM adoption_followups WHERE application_id IN (SELECT application_id FROM gone_apps);
 DELETE FROM adoption_outcomes WHERE application_id IN (SELECT application_id FROM gone_apps);
 DELETE FROM adopter_profiles WHERE user_id IN (SELECT user_id FROM gone_users);
