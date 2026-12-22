@@ -150,7 +150,6 @@ public class AuthCommandUseCase implements AuthCommandPort {
     // ── Refresh Token ───────────────────────────
 
     @Override
-    @Transactional(readOnly = true)
     public AuthTokenResponseDto refreshToken(RefreshTokenRequestDto cmd) {
         RefreshToken newToken = authDomainService.rotateRefreshToken(
                 cmd.getRefreshToken(), refreshTokenExpiryDays);
