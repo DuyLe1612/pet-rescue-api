@@ -16,6 +16,9 @@ public interface RefreshTokenJpaRepository extends JpaRepository<RefreshTokenJpa
     Optional<RefreshTokenJpaEntity> findByToken(String token);
 
     @Modifying
-    @Query("UPDATE RefreshTokenJpaEntity t SET t.revoked = true WHERE t.userId = :userId AND t.revoked = false")
+    @Query("""
+            UPDATE RefreshTokenJpaEntity t SET t.revoked = true, t.rotatedAt = NULL
+            WHERE t.userId = :userId AND (t.revoked = false OR t.rotatedAt IS NOT NULL)
+            """)
     void revokeAllByUserId(@Param("userId") UUID userId);
 }

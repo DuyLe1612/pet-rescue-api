@@ -37,4 +37,7 @@ public class RefreshTokenJpaEntity extends BaseJpaEntity {
 
     @Column(name = "revoked", nullable = false)
     private boolean revoked;
+
+    @Column(name = "rotated_at")
+    private LocalDateTime rotatedAt;
 }
